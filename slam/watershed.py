@@ -138,9 +138,9 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         ridges[(i,j)] = {}
             'ridge_index': vertex index of the ridge point
             'ridge_depth': depth of the ridge point
-            'ridge_depth_diff_min': depth difference between ridge point and
+            'ridge_height_min': depth difference between ridge point and
             shallowest pit
-            'ridge_depth_diff_max': depth difference between ridge point and
+            'ridge_height_max': depth difference between ridge point and
             deepest pit
             'ridge_length': number of vertices along the frontier
             between basins

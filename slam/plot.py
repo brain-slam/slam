@@ -39,24 +39,9 @@ def plot_graph_on_mesh(graph, mesh, vertex_index_attribute="pit_index",
     nodes_coords = coords_outward_shift(
         list(nx.get_node_attributes(graph, vertex_index_attribute).values()),
         mesh, out_shift=out_shift)
-    trace_nodes = go.Scatter3d(
-        x=nodes_coords[:, 0],
-        y=nodes_coords[:, 1],
-        z=nodes_coords[:, 2],
-        mode="markers",
-        marker=dict(
-            color='red',
-            size=6,
-            symbol='square',
-            line=dict(
-                color='black',
-                width=2
-            )
-        ),
-        text=text,
-        hoverinfo="text",
-        showlegend=False,
-        **kwargs
+    trace_nodes = plot_points(
+    nodes_coords,
+    marker={"size": 6, "color": "red", "symbol": "square", "opacity":0.8, "line":{"color":"black", "width":2}}
     )
     if fig is None:
         fig = go.Figure()
@@ -64,6 +49,16 @@ def plot_graph_on_mesh(graph, mesh, vertex_index_attribute="pit_index",
     # plot the edges
     line_marker = dict(color='black', width=4)
     if show_edge_ridge:
+        # add the ridges to the plot
+        ridge_coords = coords_outward_shift(
+            list(nx.get_edge_attributes(graph, 'ridge_index').values()),
+            mesh, out_shift=out_shift)
+        trace_ridges = plot_points(
+            ridge_coords,
+            marker={"size": 6, "color": "white", "symbol": "diamond", "line": {"color": "black", "width": 2}},
+        )
+        fig.add_trace(trace_ridges)
+        print("ridges added")
         for edj in graph.edges.items():
             ridge_coords = coords_outward_shift(edj[1]['ridge_index'],
                                                 mesh, out_shift=out_shift)
