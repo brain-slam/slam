@@ -178,7 +178,5 @@ fig3 = splt.plot_mesh(
     intensity_data=intensity_data,
     display_settings=display_settings)
 fig3 = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=True, fig=fig3)
-# add the ridges to the plot
-fig3.add_trace(trace_ridges)
 fig3.show()
 fig3

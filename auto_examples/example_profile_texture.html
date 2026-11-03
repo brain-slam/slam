@@ -8,7 +8,7 @@
     <title>example of profile texture in slam &#8212; slam 0.1.3 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/bootstrap-sphinx.css?v=45361654" />
-    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=fd6457a4" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -139,65 +139,58 @@ to download the full example code.</p>
 </div>
 <section class="sphx-glr-example-title" id="example-of-profile-texture-in-slam">
 <span id="example-profile-texture"></span><span id="sphx-glr-auto-examples-example-profile-texture-py"></span><h1>example of profile texture in slam<a class="headerlink" href="#example-of-profile-texture-in-slam" title="Link to this heading">¶</a></h1>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Authors: Tianqi SONG &lt;tianqisong0117@gmail.com&gt;</span>
-
-<span class="c1"># License: MIT</span>
-<span class="c1"># sphinx_gallery_thumbnail_number = 2</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="c1"># Authors: Tianqi SONG &lt;tianqisong0117&#64;gmail.com&gt;</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># License: MIT</span><span class="w">
+</span><span class="c1"># sphinx_gallery_thumbnail_number = 2</span><span class="w">
+</span></pre></div></div>
 <p>importation of slam modules</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">slam.surface_profiling</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surfpf</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">slam.io</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sio</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">surface_profiling</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surfpf</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">io</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sio</span><span class="w">
+</span></pre></div></div>
 <p>loading an example mesh and its texture</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><a href="https://docs.python.org/3/library/stdtypes.html#str" title="builtins.str" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">mesh_file</span></a> <span class="o">=</span> <span class="s2">"../examples/data/example_mesh.gii"</span>
-<a href="https://docs.python.org/3/library/stdtypes.html#str" title="builtins.str" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">texture_file</span></a> <span class="o">=</span> <span class="s2">"../examples/data/example_texture.gii"</span>
-<span class="n">mesh</span> <span class="o">=</span> <span class="n">sio</span><span class="o">.</span><span class="n">load_mesh</span><span class="p">(</span><a href="https://docs.python.org/3/library/stdtypes.html#str" title="builtins.str" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">mesh_file</span></a><span class="p">)</span>
-<span class="n">texture</span> <span class="o">=</span> <span class="n">sio</span><span class="o">.</span><span class="n">load_texture</span><span class="p">(</span><a href="https://docs.python.org/3/library/stdtypes.html#str" title="builtins.str" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">texture_file</span></a><span class="p">)</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">mesh_file</span></a> <span class="o">=</span> <span class="s2">&quot;</span><span class="s2">../examples/data/example_mesh.gii</span><span class="s2">&quot;</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">texture_file</span></a> <span class="o">=</span> <span class="s2">&quot;</span><span class="s2">../examples/data/example_texture.gii</span><span class="s2">&quot;</span><span class="w">
+</span><span class="n">mesh</span> <span class="o">=</span> <span class="n">sio</span><span class="o">.</span><span class="n">load_mesh</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">mesh_file</span></a><span class="p">)</span><span class="w">
+</span><span class="n">texture</span> <span class="o">=</span> <span class="n">sio</span><span class="o">.</span><span class="n">load_texture</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">texture_file</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
 <p>Select a vertex and get the coordinate and normal.</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">vert_index</span></a> <span class="o">=</span> <span class="mi">1500</span>
-<span class="n">vert0</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">vertices</span><span class="p">[</span><a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">vert_index</span></a><span class="p">]</span>
-<span class="n">norm0</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">vertex_normals</span><span class="p">[</span><a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">vert_index</span></a><span class="p">]</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">vert_index</span></a> <span class="o">=</span> <span class="mi">1500</span><span class="w">
+</span><span class="n">vert0</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">vertices</span><span class="p">[</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">vert_index</span></a><span class="p">]</span><span class="w">
+</span><span class="n">norm0</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">vertex_normals</span><span class="p">[</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">vert_index</span></a><span class="p">]</span><span class="w">
+</span></pre></div></div>
 <p>Set the parameters for surface profiling
 initial direction of rotation, rotation angle, length and number of
 sampling steps</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">init_rot_dir</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span> <span class="o">-</span> <span class="n">vert0</span>
-<a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">rot_angle</span></a> <span class="o">=</span> <span class="mi">10</span>
-<a href="https://docs.python.org/3/library/functions.html#float" title="builtins.float" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">r_step</span></a> <span class="o">=</span> <span class="mf">0.1</span>
-<a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">max_samples</span></a> <span class="o">=</span> <span class="mi">45</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">init_rot_dir</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span><span class="p">)</span> <span class="o">-</span> <span class="n">vert0</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">rot_angle</span></a> <span class="o">=</span> <span class="mi">10</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">r_step</span></a> <span class="o">=</span> <span class="mf">0.1</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">max_samples</span></a> <span class="o">=</span> <span class="mi">45</span><span class="w">
+</span></pre></div></div>
 <p>Surface profiling, here we do the second round profiling</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">num_face</span></a> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">faces</span><span class="p">)</span>
-<span class="n">mesh_faces_id</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">num_face</span></a><span class="p">,</span> <a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">num_face</span></a> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
-<span class="n">profile_samples</span><span class="p">,</span> <span class="n">profile_co_faces</span> <span class="o">=</span> <span class="n">surfpf</span><span class="o">.</span><span class="n">second_round_profiling_vert</span><span class="p">(</span>
-    <span class="n">vert0</span><span class="p">,</span>
-    <span class="n">norm0</span><span class="p">,</span>
-    <span class="n">init_rot_dir</span><span class="p">,</span>
-    <a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">rot_angle</span></a><span class="p">,</span>
-    <a href="https://docs.python.org/3/library/functions.html#float" title="builtins.float" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">r_step</span></a><span class="p">,</span>
-    <a href="https://docs.python.org/3/library/functions.html#int" title="builtins.int" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">max_samples</span></a><span class="p">,</span>
-    <span class="n">mesh</span><span class="p">,</span>
-    <span class="n">mesh_faces_id</span>
-<span class="p">)</span>
-
-<span class="n">profile_points</span> <span class="o">=</span> <span class="n">profile_samples</span><span class="p">[:,</span> <span class="p">:,</span> <span class="mi">2</span><span class="p">]</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">num_face</span></a> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">faces</span><span class="p">)</span><span class="w">
+</span><span class="n">mesh_faces_id</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">num_face</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">num_face</span></a> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span><span class="w">
+</span><span class="n">profile_samples</span><span class="p">,</span> <span class="n">profile_co_faces</span> <span class="o">=</span> <span class="n">surfpf</span><span class="o">.</span><span class="n">second_round_profiling_vert</span><span class="p">(</span><span class="w">
+</span>    <span class="n">vert0</span><span class="p">,</span><span class="w">
+</span>    <span class="n">norm0</span><span class="p">,</span><span class="w">
+</span>    <span class="n">init_rot_dir</span><span class="p">,</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">rot_angle</span></a><span class="p">,</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">r_step</span></a><span class="p">,</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">max_samples</span></a><span class="p">,</span><span class="w">
+</span>    <span class="n">mesh</span><span class="p">,</span><span class="w">
+</span>    <span class="n">mesh_faces_id</span><span class="w">
+</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="n">profile_points</span> <span class="o">=</span> <span class="n">profile_samples</span><span class="p">[</span><span class="p">:</span><span class="p">,</span> <span class="p">:</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="w">
+</span></pre></div></div>
 <p>Compute texture values of profile points</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">profile_samples</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">profile_samples</span><span class="p">])</span>
-<span class="n">profile_samples_fid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">profile_co_faces</span><span class="p">])</span>
-<span class="n">profile_texture</span> <span class="o">=</span> <span class="n">surfpf</span><span class="o">.</span><span class="n">get_texture_value_on_profile</span><span class="p">(</span>
-    <span class="n">texture</span><span class="p">,</span> <span class="n">mesh</span><span class="p">,</span> <span class="n">profile_samples</span><span class="p">,</span> <span class="n">profile_samples_fid</span>
-<span class="p">)</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">profile_samples</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="p">[</span><span class="n">profile_samples</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="n">profile_samples_fid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="p">[</span><span class="n">profile_co_faces</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="n">profile_texture</span> <span class="o">=</span> <span class="n">surfpf</span><span class="o">.</span><span class="n">get_texture_value_on_profile</span><span class="p">(</span><span class="w">
+</span>    <span class="n">texture</span><span class="p">,</span> <span class="n">mesh</span><span class="p">,</span> <span class="n">profile_samples</span><span class="p">,</span> <span class="n">profile_samples_fid</span><span class="w">
+</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
 <section id="visualization-using-visbrain">
 <h2>VISUALIZATION USING VISBRAIN<a class="headerlink" href="#visualization-using-visbrain" title="Link to this heading">¶</a></h2>
 <blockquote>
@@ -234,7 +227,7 @@ points_mesh = trimesh.points.PointCloud(</p>
 <p>scene = trimesh.Scene([points_mesh, mesh])
 scene.show(smooth=False)</p>
 </div></blockquote>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.057 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.040 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-example-profile-texture-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/4a3990a1245ee71fd9c6918c0eb12e96/example_profile_texture.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">example_profile_texture.ipynb</span></code></a></p>
@@ -262,8 +255,8 @@ scene.show(smooth=False)</p>
       
     </p>
     <p>
-        &copy; Copyright 2026, slam Developers. Last updated on 2026-09-08.<br/>
-      Created using <a href="http://sphinx-doc.org/">Sphinx</a> 9.1.0.<br/>
+        &copy; Copyright 2026, slam Developers. Last updated on 2026-11-03.<br/>
+      Created using <a href="http://sphinx-doc.org/">Sphinx</a> 9.1.1.<br/>
     </p>
   </div>
 </footer>

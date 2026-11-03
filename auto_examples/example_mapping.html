@@ -8,7 +8,7 @@
     <title>Mapping example in slam &#8212; slam 0.1.3 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/bootstrap-sphinx.css?v=45361654" />
-    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=fd6457a4" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -139,55 +139,50 @@ to download the full example code.</p>
 </div>
 <section class="sphx-glr-example-title" id="mapping-example-in-slam">
 <span id="example-mapping"></span><span id="sphx-glr-auto-examples-example-mapping-py"></span><h1>Mapping example in slam<a class="headerlink" href="#mapping-example-in-slam" title="Link to this heading">¶</a></h1>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Authors:</span>
-<span class="c1"># Guillaume Auzias &lt;guillaume.auzias@univ-amu.fr&gt;</span>
-<span class="c1"># Julien Barrès &lt;julien.barres@etu.univ-amu.fr&gt;</span>
-
-<span class="c1"># License: MIT</span>
-<span class="c1"># sphinx_gallery_thumbnail_number = 2</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="c1"># Authors:</span><span class="w">
+</span><span class="c1"># Guillaume Auzias &lt;guillaume.auzias&#64;univ-amu.fr&gt;</span><span class="w">
+</span><span class="c1"># Julien Barrès &lt;julien.barres&#64;etu.univ-amu.fr&gt;</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># License: MIT</span><span class="w">
+</span><span class="c1"># sphinx_gallery_thumbnail_number = 2</span><span class="w">
+</span></pre></div></div>
 <p>Importation of slam modules</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">slam.generate_parametric_surfaces</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">slam.topology</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">stop</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">slam.mapping</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">smap</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">slam.distortion</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sdst</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">generate_parametric_surfaces</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">topology</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">stop</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">mapping</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">smap</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">slam</span><span class="nn">.</span><span class="nn">distortion</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sdst</span><span class="w">
+</span></pre></div></div>
 <p>Generation of an open mesh</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><a href="https://docs.python.org/3/library/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">K</span></a> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-<span class="n">open_mesh</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">generate_quadric</span><span class="p">(</span><a href="https://docs.python.org/3/library/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">K</span></a><span class="p">,</span> <span class="n">nstep</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
-<a href="https://docs.python.org/3/library/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">open_mesh_boundary</span></a> <span class="o">=</span> <span class="n">stop</span><span class="o">.</span><span class="n">mesh_boundary</span><span class="p">(</span><span class="n">open_mesh</span><span class="p">)</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">K</span></a> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="w">
+</span><span class="n">open_mesh</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">generate_quadric</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">K</span></a><span class="p">,</span> <span class="n">nstep</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">open_mesh_boundary</span></a> <span class="o">=</span> <span class="n">stop</span><span class="o">.</span><span class="n">mesh_boundary</span><span class="p">(</span><span class="n">open_mesh</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
 <p>Mapping onto a planar disk</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">disk_mesh</span> <span class="o">=</span> <span class="n">smap</span><span class="o">.</span><span class="n">disk_conformal_mapping</span><span class="p">(</span><span class="n">open_mesh</span><span class="p">)</span>
-</pre></div>
-</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">disk_mesh</span> <span class="o">=</span> <span class="n">smap</span><span class="o">.</span><span class="n">disk_conformal_mapping</span><span class="p">(</span><span class="n">open_mesh</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
 <div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>  Computing Laplacian
     Computing mesh weights of type conformal
     -edge length threshold needed for  0  values =  0.0  %
     -number of Nan in weights:  0  =  0.0  %
-    -number of Negative values in weights:  10  =  8.928571428571429  %
+    -number of Negative values in weights:  14  =  14.583333333333334  %
     -nb Nan in Laplacian :  0
     -nb Inf in Laplacian :  0
-Boundary Size: (16,)
-Laplacian Size: (25, 25)
+Boundary Size: (12,)
+Laplacian Size: (21, 21)
 </pre></div>
 </div>
 <p>Compute distortion measures between original and planar representations</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">angle_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">angle_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span>
-<span class="n">area_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">area_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span>
-<span class="n">edge_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">edge_length_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">angle_diff</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">area_diff</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">edge_diff</span><span class="p">))</span>
-</pre></div>
-</div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>2.0816681711721685e-17
--0.04911497981618637
--0.17744534062779535
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">angle_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">angle_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span><span class="w">
+</span><span class="n">area_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">area_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span><span class="w">
+</span><span class="n">edge_diff</span> <span class="o">=</span> <span class="n">sdst</span><span class="o">.</span><span class="n">edge_length_difference</span><span class="p">(</span><span class="n">disk_mesh</span><span class="p">,</span> <span class="n">open_mesh</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">angle_diff</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">area_diff</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">edge_diff</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>-7.269317423140906e-18
+-0.02170600309356793
+-0.0638150583502792
 </pre></div>
 </div>
 <section id="visualization-using-external-tools">
@@ -238,7 +233,7 @@ visb_sc2.add_to_subplot(l_obj)</p>
 </div></blockquote>
 <p>visb_sc2.preview()</p>
 </div></blockquote>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.013 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.009 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-example-mapping-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/8545bf415fdd090c121a68225e9f1409/example_mapping.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">example_mapping.ipynb</span></code></a></p>
@@ -266,8 +261,8 @@ visb_sc2.add_to_subplot(l_obj)</p>
       
     </p>
     <p>
-        &copy; Copyright 2026, slam Developers. Last updated on 2026-09-08.<br/>
-      Created using <a href="http://sphinx-doc.org/">Sphinx</a> 9.1.0.<br/>
+        &copy; Copyright 2026, slam Developers. Last updated on 2026-11-03.<br/>
+      Created using <a href="http://sphinx-doc.org/">Sphinx</a> 9.1.1.<br/>
     </p>
   </div>
 </footer>

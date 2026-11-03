@@ -15,6 +15,7 @@ Example of sulcal graph in slam
 
 ###############################################################################
 # importation of slam modules
+import time
 import numpy as np
 import networkx as nx
 import slam.io as sio
@@ -62,19 +63,22 @@ g = ssg.add_edge_attribute_from_texture(g, dpf, attribute_name='ridge_depth_bis'
 print("Edge attributes:\n", g.edges[list(g.edges)[0]].keys())
 print("First edge:\n", g.edges[list(g.edges)[0]])
 
+# print the number of edges in the graph
+print("number of edges in the graph: ",g.number_of_edges())
 ###############################################################################
 ##### compute Euclidian distance between pits and to the ridge
 print("compute Euclidian dist")
+t1=time.time()
 g = ssg.add_edge_attribute_euclidian_distances(g,mesh)
+t2=time.time()
+print("cpu time=",t2-t1)
 
 ##### compute geodesic distance between pits and to the ridge
 print("compute geodesic dist")
-import time
 t1=time.time()
 g = ssg.add_edge_attribute_geodesic_distances(g,mesh)
 t2=time.time()
-print(t2-t1)
-
+print("cpu time=",t2-t1)
 
 edges_euclidian_dist = (np.array(list(nx.get_edge_attributes(
             g, "euclidian_distance_btw_pits").values())))
@@ -90,7 +94,14 @@ fig_comp1 = go.Figure(data=[go.Scatter(
     marker_color='red',
 
 )])
+# Update layout
+fig_comp1.update_layout(
+    title='geo dist VS euclidian dist',
+    xaxis_title='edges_geo_dist',
+    yaxis_title='edges_euclidian_dist'
+)
 fig_comp1.show()
+fig_comp1
 
 ###############################################################################
 # add mean value to nodes attributes
@@ -204,10 +215,11 @@ nodes_basin_label = (np.array(list(nx.get_node_attributes(
 
 edges_ridge_depth = (np.array(list(nx.get_edge_attributes(
             g, "ridge_depth").values())))
-edges_ridge_depth_min = (np.array(list(nx.get_edge_attributes(
-            g, "ridge_depth_diff_min").values())))
-edges_ridge_depth_max = (np.array(list(nx.get_edge_attributes(
-            g, "ridge_depth_diff_max").values())))
+edges_ridge_height_min = (np.array(list(nx.get_edge_attributes(
+            g, "ridge_height_min").values())))
+edges_ridge_height_max = (np.array(list(nx.get_edge_attributes(
+            g, "ridge_height_max").values())))
+diff_ridge_height = edges_ridge_height_max-edges_ridge_height_min
 
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -290,36 +302,51 @@ fig_edges_ridge_depth.update_layout(
     yaxis_title='Count'
 )
 fig.add_trace(fig_edges_ridge_depth.data[0], row=2, col=1)
-## edges_ridge_depth_min
-fig_edges_ridge_depth_min = go.Figure(data=[go.Histogram(
-    x=edges_ridge_depth_min,
+## edges_ridge_height_min
+fig_edges_ridge_height_min = go.Figure(data=[go.Histogram(
+    x=edges_ridge_height_min,
     nbinsx=10,  # Number of bins
     histnorm='probability',
     marker_color='cyan',  # Bar color
     opacity=0.4  # Bar opacity
 )])
 # Update layout
-fig_edges_ridge_depth_min.update_layout(
-    title='edges_ridge_depth_min',
-    xaxis_title='dpf*',
+fig_edges_ridge_height_min.update_layout(
+    title='edges_ridge_height_min',
+    xaxis_title='edges_ridge_height_min',
     yaxis_title='Count'
 )
-fig.add_trace(fig_edges_ridge_depth_min.data[0], row=2, col=2)
+fig.add_trace(fig_edges_ridge_height_min.data[0], row=2, col=2)
 ## edges_ridge_depth_max
-fig_edges_ridge_depth_max = go.Figure(data=[go.Histogram(
-    x=edges_ridge_depth_max,
+fig_edges_ridge_height_max = go.Figure(data=[go.Histogram(
+    x=edges_ridge_height_max,
     nbinsx=10,  # Number of bins
     histnorm='probability',
     marker_color='violet',  # Bar color
     opacity=0.4  # Bar opacity
 )])
 # Update layout
-fig_edges_ridge_depth_max.update_layout(
-    title='edges_ridge_depth_max',
-    xaxis_title='dpf*',
+fig_edges_ridge_height_max.update_layout(
+    title='edges_ridge_height_max',
+    xaxis_title='edges_ridge_height_max',
     yaxis_title='Count'
 )
-fig.add_trace(fig_edges_ridge_depth_max.data[0], row=2, col=3)
+fig.add_trace(fig_edges_ridge_height_max.data[0], row=2, col=3)
+## diff_ridge_height
+fig_diff_ridge_height = go.Figure(data=[go.Histogram(
+    x=diff_ridge_height,
+    nbinsx=10,  # Number of bins
+    histnorm='probability',
+    marker_color='green',  # Bar color
+    opacity=0.4  # Bar opacity
+)])
+# Update layout
+fig_diff_ridge_height.update_layout(
+    title='diff_ridge_height',
+    xaxis_title='diff_ridge_height',
+    yaxis_title='Count'
+)
+fig.add_trace(fig_diff_ridge_height.data[0], row=2, col=4)
 fig.show()
 fig
 
@@ -335,37 +362,65 @@ mesh_data = {
     "opacity": 0.5,
     "title": 'Source'
 }
-intensity_data = {
-    "values": dpf,
+tex_plot = dpf.copy()
+min_dpf = min(dpf)
+tex_plot[atex_boundaries==1] = min_dpf
+
+intensity_data_1 = {
+    "values": tex_plot,
     "mode": "vertex",
 }
 fig1 = splt.plot_mesh(
     mesh_data=mesh_data,
-    intensity_data=intensity_data)
-fig1 = splt.plot_graph(g, coords_attribute='3dcoords', fig=fig1,
-        marker={"size": 6, "color": "white", "line":{"color":"black", "width":2}},
-)
+    intensity_data=intensity_data_1)
+fig1 = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=True, fig=fig1)
 fig1.show()
 fig1
 
+fig1_bis = splt.plot_mesh(
+    mesh_data=mesh_data,
+    intensity_data=intensity_data_1)
+fig1_bis = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=True, fig=fig1_bis)
+ridge_coords = splt.coords_outward_shift(
+    list(nx.get_edge_attributes(g, 'ridge_index').values()),
+    mesh, out_shift=0.5)
+trace_ridges = splt.plot_points(
+    ridge_coords,
+    marker={"size": 6, "color": diff_ridge_height, "symbol": "diamond", "line": {"color": "black", "width": 2}},
+)
+fig1_bis.add_trace(trace_ridges)
+fig1_bis.show()
+fig1_bis
+
+
+intensity_data = {
+    "values": dpf,
+    "mode": "vertex",
+}
+fig2 = splt.plot_mesh(
+    mesh_data=mesh_data,
+    intensity_data=intensity_data)
+fig2 = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=False, fig=fig2)
+fig2.show()
+fig2
 
 mesh_data = {
     "vertices": source_spherical_mesh.vertices,
     "faces": source_spherical_mesh.faces,
     "title": 'Source spherical'
 }
-fig2 = splt.plot_mesh(
+fig3 = splt.plot_mesh(
     mesh_data=mesh_data,
     intensity_data=intensity_data)
 # add the pits to the plot
 pits_coords = np.array(list(nx.get_node_attributes(g, 'sphere_3dcoords').values()))
 trace_points = splt.plot_points(
     pits_coords,
-    marker={"size": 6, "color": "white", "line":{"color":"black", "width":2}},
+    marker={"size": 6, "color": "red", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
 )
-fig2.add_trace(trace_points)
-fig2.show()
-fig2
+fig3.add_trace(trace_points)
+fig3.show()
+fig3
 
 
 mesh_data = {
@@ -377,24 +432,24 @@ intensity_data = {
     "values": interpolated_dpf,
     "mode": "vertex",
 }
-fig3 = splt.plot_mesh(
+fig4 = splt.plot_mesh(
     mesh_data=mesh_data,
     intensity_data=intensity_data)
 # add the pits to the plot
 pits_init = splt.plot_points(
     pits_coords,
-    marker={"size": 6, "color": "white", "line":{"color":"black", "width":2}},
+    marker={"size": 6, "color": "red", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
 )
-fig3.add_trace(pits_init)
+fig4.add_trace(pits_init)
 # add the interpolated pits to the plot
 interp_pits_coords_sphere = np.array(list(nx.get_node_attributes(g, 'target_sphere_3dcoords').values()))
 pits_interpolated = splt.plot_points(
     interp_pits_coords_sphere,
-    marker={"size": 6, "color": "red", "line":{"color":"black", "width":2}},
+    marker={"size": 6, "color": "violet", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
 )
-fig3.add_trace(pits_interpolated)
-fig3.show()
-fig3
+fig4.add_trace(pits_interpolated)
+fig4.show()
+fig4
 
 
 mesh_data = {
@@ -406,18 +461,18 @@ intensity_data = {
     "values": interpolated_dpf,
     "mode": "vertex",
 }
-fig4 = splt.plot_mesh(
+fig5 = splt.plot_mesh(
     mesh_data=mesh_data,
     intensity_data=intensity_data)
 # add the interpolated pits to the plot
 interp_pits_coords_mesh = np.array(list(nx.get_node_attributes(g, 'target_mesh_3dcoords').values()))
 pits_interpolated = splt.plot_points(
     interp_pits_coords_mesh,
-    marker={"size": 6, "color": "red", "line":{"color":"black", "width":2}}
+    marker={"size": 6, "color": "violet", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
 )
-fig4.add_trace(pits_interpolated)
-fig4.show()
-fig4
+fig5.add_trace(pits_interpolated)
+fig5.show()
+fig5
 
 
 

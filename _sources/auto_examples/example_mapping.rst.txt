@@ -105,11 +105,11 @@ Mapping onto a planar disk
         Computing mesh weights of type conformal
         -edge length threshold needed for  0  values =  0.0  %
         -number of Nan in weights:  0  =  0.0  %
-        -number of Negative values in weights:  10  =  8.928571428571429  %
+        -number of Negative values in weights:  14  =  14.583333333333334  %
         -nb Nan in Laplacian :  0
         -nb Inf in Laplacian :  0
-    Boundary Size: (16,)
-    Laplacian Size: (25, 25)
+    Boundary Size: (12,)
+    Laplacian Size: (21, 21)
 
 
 
@@ -137,9 +137,9 @@ Compute distortion measures between original and planar representations
 
  .. code-block:: none
 
-    2.0816681711721685e-17
-    -0.04911497981618637
-    -0.17744534062779535
+    -7.269317423140906e-18
+    -0.02170600309356793
+    -0.0638150583502792
 
 
 
@@ -189,7 +189,7 @@ VISUALIZATION USING EXTERNAL TOOLS
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.013 seconds)
+   **Total running time of the script:** (0 minutes 0.009 seconds)
 
 
 .. _sphx_glr_download_auto_examples_example_mapping.py:
