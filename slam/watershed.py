@@ -145,8 +145,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
             deepest pit
             'ridge_length': number of vertices along the frontier
             between basins
-    adjacency : asymmetric adjacency matrix of the basins
-        np.triu(adjacency)[i,j] = 1 if basin i and j are adjacent, 0 otherwise
+    adjacency : upper-triangular adjacency matrix of the basins
+        adjacency[i,j] = 1 if basin i and j are adjacent (i < j), 0 otherwise
     """
 
     # Fix 5: validate input array sizes early to give clear error messages
@@ -185,14 +185,20 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     vert_label = np.full(n_vertices, -1, dtype=np.int64)
     vert_neigh = mesh.vertex_neighbors  # list of lists of neighbors
     basins = {}
-    # Fix 7: pre-allocate adjacency to maximum possible size to avoid
-    # repeated np.pad + copy inside the main loop (O(B^3) total copies).
-    # We slice it down to the actual basin count at the end.
+    # Pre-allocate adjacency to the maximum possible number of basins
+    # (n_vertices, one per vertex in the worst case) to avoid repeated
+    # np.pad + copy inside the main loop (O(B^3) total copies).
+    # In practice B << n_vertices (typically hundreds vs. hundreds of thousands
+    # for a cortical mesh), so NumPy's lazy page allocation means the memory
+    # footprint stays small. The matrix is sliced down to the actual basin
+    # count at the end of the function.
     adjacency = np.zeros((n_vertices, n_vertices), dtype=np.int64)
 
     # Apply exclusion mask
     # All nodes included in the exclusion mask are not taken into
-    # account in the watershed process
+    # account in the watershed process. Masked vertices are never labelled
+    # and remain at -1 in vert_label; get_textures_from_dict will return
+    # atex_labels = -1 for them, which is intentional.
     if mask is None:
         mask = np.zeros(dpf_star.shape)
     mask_indices = np.where(mask == 1)[0]
@@ -453,6 +459,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     # Create a dictionary with ridge properties
     ridges = {}
     adjacency_index = np.array(np.where(adjacency_triu != 0)).T
+    # Build the pit set once here; it is the same for every ridge pair.
+    pit_set = {b['pit_index'] for b in basins.values()}
     for i, j in adjacency_index:
         # ridge_vertices correspond to the indices of the vertices
         # located on the boundary between the two basins
@@ -472,7 +480,7 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         # A pit vertex can appear in ridge_vertices when a shallow basin's pit
         # is adjacent to another basin; selecting it as the ridge point would
         # violate the invariant basin['pit_index'] != ridge['ridge_index'].
-        pit_set = {b['pit_index'] for b in basins.values()}
+        # pit_set is computed once before this loop for efficiency.
         rv = ridges[(i, j)]['ridge_vertices']
         non_pit_rv = rv[~np.isin(rv, list(pit_set))]
         if len(non_pit_rv) > 0:
@@ -500,19 +508,23 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
 
 def get_textures_from_dict(mesh, basins, ridges):
     """
-        Function that returns the textures from the dictionaries outputs of
-        the watershed
+    Return per-vertex label, pit and ridge textures from watershed output.
+
     Parameters
     ----------
-    mesh
-    basins
-    ridges
+    mesh : trimesh object
+    basins : dict, output of watershed()
+    ridges : dict, output of watershed()
 
     Returns
     -------
-    atex_labels: numpy array
-    atex_pits: numpy array
-    atex_ridges: numpy array
+    atex_labels : numpy array, shape (n_vertices,), dtype int64
+        Basin label for each vertex. Vertices excluded by the watershed
+        mask (and any unlabelled vertices) retain the initialised value -1.
+    atex_pits : numpy array, shape (n_vertices,), dtype int64
+        1 at each basin pit vertex, 0 elsewhere.
+    atex_ridges : numpy array, shape (n_vertices,), dtype int64
+        1 at each ridge_index vertex, 0 elsewhere.
     """
     vert = np.array(mesh.vertices)
     atex_labels = np.full(vert.shape[0], -1, dtype=np.int64)
