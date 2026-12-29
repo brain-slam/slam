@@ -105,11 +105,11 @@ Mapping onto a planar disk
         Computing mesh weights of type conformal
         -edge length threshold needed for  0  values =  0.0  %
         -number of Nan in weights:  0  =  0.0  %
-        -number of Negative values in weights:  6  =  6.0  %
+        -number of Negative values in weights:  12  =  11.538461538461538  %
         -nb Nan in Laplacian :  0
         -nb Inf in Laplacian :  0
-    Boundary Size: (13,)
-    Laplacian Size: (22, 22)
+    Boundary Size: (14,)
+    Laplacian Size: (23, 23)
 
 
 
@@ -137,9 +137,9 @@ Compute distortion measures between original and planar representations
 
  .. code-block:: none
 
-    -8.932828933765627e-18
-    -0.02063505937273742
-    -0.08263939324779673
+    -1.2335811384723962e-18
+    -0.03149056559972975
+    -0.08895534388183063
 
 
 

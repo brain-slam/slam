@@ -88,7 +88,7 @@ import os
 
  .. code-block:: none
 
-    <slam.texture.TextureND object at 0x7f63511e9af0>
+    <slam.texture.TextureND object at 0x7f068c258f50>
     {'processed': True}
     (1, 2328)
     float32
@@ -128,7 +128,7 @@ import os
  .. code-block:: none
 
     {'processed': True}
-    <slam.texture.TextureND object at 0x7f632bbef6e0>
+    <slam.texture.TextureND object at 0x7f068c25b680>
     (2, 3)
     float64
     0.0
