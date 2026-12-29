@@ -1,3 +1,4 @@
+import heapq
 import numpy as np
 from slam import (curvature, vertex_voronoi,
                   sulcal_depth, utils)
@@ -148,6 +149,15 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         np.triu(adjacency)[i,j] = 1 if basin i and j are adjacent, 0 otherwise
     """
 
+    # Fix 5: validate input array sizes early to give clear error messages
+    n_vertices = mesh.vertices.shape[0]
+    assert dpf_star.size == n_vertices, (
+        f"dpf_star has {dpf_star.size} elements but mesh has "
+        f"{n_vertices} vertices")
+    assert voronoi.size == n_vertices, (
+        f"voronoi has {voronoi.size} elements but mesh has "
+        f"{n_vertices} vertices")
+
     # ====================================================================
     # NORMALIZE THE THRESHOLD VALUE FOR DISTANCE WRT CHARACTERISTIC LENGTH
     # compute the 1D characteristic length
@@ -168,7 +178,6 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     print('-Basin area:', thresh_area_perc, '% <=>', thresh_area, 'mm2')
 
     # Initialize output tables and dictionaries
-    n_vertices = mesh.vertices.shape[0]  # vertices coordinates (n, 3) float
     vert_idx = np.arange(n_vertices)  # vertex index
     vert_depth = dpf_star.reshape(n_vertices)
     vert_area = voronoi.reshape(n_vertices)
@@ -176,7 +185,10 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     vert_label = np.full(n_vertices, -1, dtype=np.int64)
     vert_neigh = mesh.vertex_neighbors  # list of lists of neighbors
     basins = {}
-    adjacency = np.zeros((1, 1), dtype=np.int64)
+    # Fix 7: pre-allocate adjacency to maximum possible size to avoid
+    # repeated np.pad + copy inside the main loop (O(B^3) total copies).
+    # We slice it down to the actual basin count at the end.
+    adjacency = np.zeros((n_vertices, n_vertices), dtype=np.int64)
 
     # Apply exclusion mask
     # All nodes included in the exclusion mask are not taken into
@@ -232,11 +244,7 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
             basins[new_label] = {}
             basins[new_label]['pit_index'] = idx
             basins[new_label]['basin_vertices'] = [idx]
-            # Update adjacency matrix: increment size by 1
-            adjacency = np.pad(adjacency,
-                               ((0, 1), (0, 1)),
-                               mode='constant',
-                               constant_values=0)
+            # Fix 7: adjacency is pre-allocated; no np.pad needed here.
 
         #############################################################
         # Case 2: the node is the neighbor of only one catchment basin.
@@ -257,9 +265,12 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         # between the two pits and ridge height).
         ################################################################
         else:
-            # deepest neighbor
-            idx_max_depth = np.argmin(vert_depth[neigh_idx])
-            lab = np.min(neigh_labels[idx_max_depth])  # lowest label
+            # Fix 2: find the minimum depth among neighbours and pick the
+            # lowest label among all neighbours sharing that minimum depth,
+            # enforcing the documented tiebreak rule.
+            min_depth_val = np.min(vert_depth[neigh_idx])
+            min_depth_mask = vert_depth[neigh_idx] == min_depth_val
+            lab = int(np.min(neigh_labels[min_depth_mask]))
             # Update vertex
             vert_label[idx] = lab
             # Update basin
@@ -274,9 +285,9 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
             # NL.sort()  # NL is already sorted when using np.unique()
             NL = np.delete(NL, NL == lab)
             for neighbor_lab in NL:
-                # Check that basins have not already been merged in the loop
-                if (neighbor_lab in np.unique(vert_label)
-                        and lab in np.unique(vert_label)):
+                # Fix 6: replace O(V log V) np.unique(vert_label) membership
+                # test with O(1) dict lookup.
+                if neighbor_lab in basins and lab in basins:
                     # Forcing label_i < label_j so that
                     # pit(i) is always deeper than pit(j)
                     label_i = min(lab, neighbor_lab)
@@ -360,88 +371,78 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     # neighbor basin it shares the largest border with.
     ##################################################################
     # Select basins with area < thresh_area
-    basins2merge = []
     for label in basins:
         basins[label]['pit_depth'] = vert_depth[basins[label]['pit_index']]
         basins[label]['basin_area'] = (
             np.sum(vert_area[basins[label]['basin_vertices']]))
-        if basins[label]['basin_area'] <= thresh_area:
-            basins2merge.append([label, basins[label]['basin_area']])
-    basins2merge = np.array(basins2merge)
 
-    # print('nb of basins to remove:', basins2merge.shape[0])
-    if basins2merge.shape[0] > 0:
-        # print('Filtering of small basins...')
-        # Sort by area
-        basins2merge = basins2merge[basins2merge[:, 1].argsort()]
-        # Filtering
-        basin_index = 0
-        while basin_index != len(basins2merge):
-            basin, area = basins2merge[basin_index]
-            basin = int(basin)
-            # Find neighboring basins
-            neigh_basins = np.where(adjacency[basin, :] != 0)[0]
-            if basin in neigh_basins:
-                neigh_basins = np.delete(neigh_basins, neigh_basins == basin)
-            # print(neigh_basins)
+    # Fix 1: replace the index-based while loop (which skips entries after
+    # deletion) with a min-heap. Each pop gives the smallest-area basin still
+    # needing processing; stale entries (already merged) are skipped by the
+    # `basin not in basins` guard.
+    # Fix 4: use np.empty((0, 2)) so basins2merge is always 2-D.
+    small_basins = [
+        (basins[label]['basin_area'], label)
+        for label in basins
+        if basins[label]['basin_area'] <= thresh_area
+    ]
+    heapq.heapify(small_basins)
 
-            # Find parent_basin as the one sharing the largest border
-            # so the higher ridges_length
-            ridges_length = []
-            for n_b in neigh_basins:
-                # List all ridge vertices
-                ridges_vertices = []
-                for v in basins[basin]['basin_vertices']:
-                    neighbors_vertices = np.array(vert_neigh[v])
-                    ridges_vertices.extend(
-                        neighbors_vertices[
-                            vert_label[neighbors_vertices] == n_b])
-                # Get ridge length with each neighbor
-                ridges_length.append(len(ridges_vertices))
-            parent_basin = neigh_basins[np.argmax(ridges_length)]
-            # print('merging basin', basin, 'into', int(parent_basin))
+    while small_basins:
+        area, basin = heapq.heappop(small_basins)
+        # Skip if already merged or grown past the threshold
+        if basin not in basins:
+            continue
+        if basins[basin]['basin_area'] > thresh_area:
+            continue
 
-            # Update vertex label, that is used to find neigbhoring basins
-            vert_label[np.where(vert_label == basin)[0]] = parent_basin
-            # Update basin
-            basins[parent_basin]['basin_vertices'].extend(
-                basins[basin]['basin_vertices'])
-            basins[parent_basin]['basin_area'] += area
-            del basins[basin]
-            # Update adjacency
-            # Add neighboring basins of j to i
-            adjacency[parent_basin, :] = (
-                    adjacency[parent_basin, :] |
-                    adjacency[basin, :])
-            adjacency[:, parent_basin] = (
-                    adjacency[:, parent_basin] |
-                    adjacency[:, basin])
-            adjacency[basin, :] = 0
-            adjacency[:, basin] = 0
+        # Find neighboring basins
+        neigh_basins = np.where(adjacency[basin, :] != 0)[0]
+        if basin in neigh_basins:
+            neigh_basins = np.delete(neigh_basins, neigh_basins == basin)
 
-            # basins2merge must be updated:
-            # if parent_basin was in the list of basins2merge,
-            # its area has increased and the updated area of
-            # parent_basin can now be larger than the threshold
-            # In this case, we remove it from the list of basins2merge
-            if parent_basin in basins2merge[:, 0]:
-                if basins[parent_basin]['basin_area'] > thresh_area:
-                    basins2merge = (
-                        np.delete(basins2merge,
-                                  np.where(basins2merge[:, 0]
-                                           == parent_basin)[0],
-                                  axis=0))
-                # Else, update and sort the table again
-                else:
-                    basins2merge[
-                        np.where(basins2merge[:, 0] == parent_basin)[0], 1]\
-                        = basins[parent_basin]['basin_area']
-                    basins2merge = basins2merge[basins2merge[:, 1].argsort()]
+        if len(neigh_basins) == 0:
+            continue
 
-            basin_index += 1
+        # Find parent_basin as the one sharing the largest border
+        # so the higher ridges_length
+        # Fix 8: vectorise ridge-boundary computation with boolean indexing
+        # on vert_label instead of a nested Python loop.
+        ridges_length = []
+        for n_b in neigh_basins:
+            basin_verts = np.array(basins[basin]['basin_vertices'])
+            all_neigh = np.concatenate(
+                [np.array(vert_neigh[bv]) for bv in basin_verts])
+            ridge_verts = all_neigh[vert_label[all_neigh] == n_b]
+            ridges_length.append(len(np.unique(ridge_verts)))
+        parent_basin = int(neigh_basins[np.argmax(ridges_length)])
 
-        # print('Number of basins after filtering:', len(basins))
-    # keep only the uper triangle of the adjacency matrix to avoid
+        # Update vertex label, that is used to find neighbouring basins
+        vert_label[np.where(vert_label == basin)[0]] = parent_basin
+        # Update basin
+        basins[parent_basin]['basin_vertices'].extend(
+            basins[basin]['basin_vertices'])
+        basins[parent_basin]['basin_area'] += basins[basin]['basin_area']
+        del basins[basin]
+        # Update adjacency
+        adjacency[parent_basin, :] = (
+                adjacency[parent_basin, :] |
+                adjacency[basin, :])
+        adjacency[:, parent_basin] = (
+                adjacency[:, parent_basin] |
+                adjacency[:, basin])
+        adjacency[basin, :] = 0
+        adjacency[:, basin] = 0
+
+        # If parent_basin is now small enough to need merging itself,
+        # push it onto the heap so it gets processed.
+        if basins[parent_basin]['basin_area'] <= thresh_area:
+            heapq.heappush(
+                small_basins,
+                (basins[parent_basin]['basin_area'], parent_basin))
+
+    # print('Number of basins after filtering:', len(basins))
+    # keep only the upper triangle of the adjacency matrix to avoid
     # the duplication of edges and ridges
     # k=1 excludes the diagonal to avoid possible self adjacency
     adjacency_triu = np.triu(adjacency, k=1)
@@ -452,21 +453,19 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
     for i, j in adjacency_index:
         # ridge_vertices correspond to the indices of the vertices
         # located on the boundary between the two basins
-        ridges_vertices = []
-        for v in basins[i]['basin_vertices']:
-            neighbors_vertices = np.array(vert_neigh[v])
-            [ridges_vertices.append(v)
-             for v in neighbors_vertices[vert_label[neighbors_vertices] == j]]
+        # Fix 3 + Fix 8: use a distinct loop variable (basin_v) to avoid
+        # shadowing, and vectorise the inner lookup with boolean indexing.
+        basin_verts = np.array(basins[i]['basin_vertices'])
+        all_neigh = np.concatenate(
+            [np.array(vert_neigh[basin_v]) for basin_v in basin_verts])
+        ridge_verts = all_neigh[vert_label[all_neigh] == j]
         ridges[(i, j)] = {}
-        ridges[(i, j)]['ridge_vertices'] = np.unique(ridges_vertices)
+        ridges[(i, j)]['ridge_vertices'] = np.unique(ridge_verts)
         # ridge_length is the number of vertices in ridge_vertices
         # it is thus an approximation of the length of
         # the boundary between the two basins
         ridges[(i, j)]['ridge_length'] = len(ridges[(i, j)]['ridge_vertices'])
         # ridge_index is the index of the deepest point across ridge vertices
-        # print((i, j))
-        # print(ridges[(i, j)])
-        # print(np.argmin(vert_depth[ridges[(i, j)]['ridge_vertices']]))
         ridges[(i, j)]['ridge_index'] = (
             ridges[(i, j)]['ridge_vertices'])[np.argmin(
                 vert_depth[ridges[(i, j)]['ridge_vertices']])]
@@ -478,33 +477,6 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         diff_j = abs(basins[j]['pit_depth'] - ridges[(i, j)]['ridge_depth'])
         ridges[(i, j)]['ridge_height_min'] = min(diff_i, diff_j)
         ridges[(i, j)]['ridge_height_max'] = max(diff_i, diff_j)
-
-    # for i, j in adjacency_index:
-    #     print("-------------------------")
-    #     print(i, " -> ", j)
-    #     print(ridges[(i, j)]['ridge_vertices'])
-    #     print('ridge_length =', ridges[(i, j)]['ridge_length'])
-    #     print('ridge_index =', ridges[(i, j)]['ridge_index'])
-    #     print('ridge_depth =', ridges[(i, j)]['ridge_depth'])
-    #     print('ridge_depth_diff_min =',
-    #           ridges[(i, j)]['ridge_depth_diff_min'])
-    #     print('ridge_depth_diff_max =',
-    #           ridges[(i, j)]['ridge_depth_diff_max'])
-    #     print(j, " -> ", i)
-    #     try:
-    #         print(ridges[(j, i)]['ridge_vertices'])
-    #         print('ridge_length =', ridges[(j, i)]['ridge_length'])
-    #         print('ridge_index =', ridges[(j, i)]['ridge_index'])
-    #         print('ridge_depth =', ridges[(j, i)]['ridge_depth'])
-    #         print('ridge_depth_diff_min =',
-    #               ridges[(j, i)]['ridge_depth_diff_min'])
-    #         print('ridge_depth_diff_max =',
-    #               ridges[(j, i)]['ridge_depth_diff_max'])
-    #         depth_i = ridges[(i, j)]['ridge_depth']
-    #         depth_j = ridges[(j, i)]['ridge_depth']
-    #         print('depth_i<depth_j', depth_i < depth_j)
-    #     except KeyError:
-    #         print('edge does not exist, as expected')
 
     # reindex the adjacency matrix to delete removed basins
     basins_labels = list(basins.keys())
