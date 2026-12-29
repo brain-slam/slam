@@ -268,8 +268,11 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
             # Fix 2: find the minimum depth among neighbours and pick the
             # lowest label among all neighbours sharing that minimum depth,
             # enforcing the documented tiebreak rule.
-            min_depth_val = np.min(vert_depth[neigh_idx])
-            min_depth_mask = vert_depth[neigh_idx] == min_depth_val
+            # neigh_idx may be a 2-D column vector after the [:, None] filter
+            # above; flatten it before indexing vert_depth so the mask is 1-D.
+            neigh_idx_flat = neigh_idx.ravel()
+            min_depth_val = np.min(vert_depth[neigh_idx_flat])
+            min_depth_mask = vert_depth[neigh_idx_flat] == min_depth_val
             lab = int(np.min(neigh_labels[min_depth_mask]))
             # Update vertex
             vert_label[idx] = lab
@@ -465,13 +468,24 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         # it is thus an approximation of the length of
         # the boundary between the two basins
         ridges[(i, j)]['ridge_length'] = len(ridges[(i, j)]['ridge_vertices'])
-        # ridge_index is the index of the deepest point across ridge vertices
-        ridges[(i, j)]['ridge_index'] = (
-            ridges[(i, j)]['ridge_vertices'])[np.argmin(
-                vert_depth[ridges[(i, j)]['ridge_vertices']])]
+        # ridge_index is the deepest ridge vertex that is not itself a pit.
+        # A pit vertex can appear in ridge_vertices when a shallow basin's pit
+        # is adjacent to another basin; selecting it as the ridge point would
+        # violate the invariant basin['pit_index'] != ridge['ridge_index'].
+        pit_set = {b['pit_index'] for b in basins.values()}
+        rv = ridges[(i, j)]['ridge_vertices']
+        non_pit_rv = rv[~np.isin(rv, list(pit_set))]
+        if len(non_pit_rv) > 0:
+            candidate_verts = non_pit_rv
+        else:
+            # Degenerate case: all ridge vertices are pits;
+            # fall back to full set.
+            candidate_verts = rv
+        ridges[(i, j)]['ridge_index'] = candidate_verts[
+               np.argmin(vert_depth[candidate_verts])]
         # ridge_depth is the depth of the vertex at ridge_index
-        ridges[(i, j)]['ridge_depth'] = np.min(
-            vert_depth[ridges[(i, j)]['ridge_vertices']])
+        ridges[(i, j)]['ridge_depth'] = float(
+                vert_depth[ridges[(i, j)]['ridge_index']])
         # compute depth difference between ridge point and corresponding pits
         diff_i = abs(basins[i]['pit_depth'] - ridges[(i, j)]['ridge_depth'])
         diff_j = abs(basins[j]['pit_depth'] - ridges[(i, j)]['ridge_depth'])

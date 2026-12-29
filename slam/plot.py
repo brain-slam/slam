@@ -40,8 +40,12 @@ def plot_graph_on_mesh(graph, mesh, vertex_index_attribute="pit_index",
         list(nx.get_node_attributes(graph, vertex_index_attribute).values()),
         mesh, out_shift=out_shift)
     trace_nodes = plot_points(
-    nodes_coords,
-    marker={"size": 6, "color": "red", "symbol": "square", "opacity":0.8, "line":{"color":"black", "width":2}}
+        nodes_coords,
+        marker={"size": 6,
+                "color": "red",
+                "symbol": "square",
+                "opacity": 0.8,
+                "line": {"color": "black", "width": 2}}
     )
     if fig is None:
         fig = go.Figure()
@@ -55,7 +59,10 @@ def plot_graph_on_mesh(graph, mesh, vertex_index_attribute="pit_index",
             mesh, out_shift=out_shift)
         trace_ridges = plot_points(
             ridge_coords,
-            marker={"size": 6, "color": "white", "symbol": "diamond", "line": {"color": "black", "width": 2}},
+            marker={"size": 6,
+                    "color": "white",
+                    "symbol": "diamond",
+                    "line": {"color": "black", "width": 2}},
         )
         fig.add_trace(trace_ridges)
         print("ridges added")
