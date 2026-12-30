@@ -35,7 +35,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="example of curvature estimation in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates how to estimate surface curvature on a triangular mesh and how to validate the estimation against analytical ground truth on a synthetic quadric surface.">
 
 .. only:: html
 
@@ -46,7 +46,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">example of curvature estimation in slam</div>
+      <div class="sphx-glr-thumbnail-title">Curvature estimation with slam</div>
     </div>
 
 
@@ -86,7 +86,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Example of mesh distortion analysis in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example shows how to quantify the geometric distortion introduced by Laplacian smoothing.  Three complementary measures are computed:">
 
 .. only:: html
 
@@ -97,7 +97,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Example of mesh distortion analysis in slam</div>
+      <div class="sphx-glr-thumbnail-title">Mesh distortion analysis with slam</div>
     </div>
 
 
@@ -324,7 +324,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Example of sulcal graph in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates the full pipeline for building and analysing a sulcal graph from a cortical surface mesh using the Depth Potential Function (DPF*, Auzias 2015):">
 
 .. only:: html
 
@@ -335,7 +335,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Example of sulcal graph in slam</div>
+      <div class="sphx-glr-thumbnail-title">Sulcal graph construction in SLAM</div>
     </div>
 
 
@@ -426,7 +426,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Example of watershed in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates sulcal segmentation and pit extraction on a cortical surface mesh using the watershed-by-flooding algorithm of Auzias et al. (2015).">
 
 .. only:: html
 
@@ -437,7 +437,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Example of watershed in slam</div>
+      <div class="sphx-glr-thumbnail-title">Sulcal pits and basins with watershed</div>
     </div>
 
 

@@ -127,7 +127,7 @@ VISUALIZATION USING matplotlib
 
 Visualization of vector fields with matplotlib
 
-.. GENERATED FROM PYTHON SOURCE LINES 48-88
+.. GENERATED FROM PYTHON SOURCE LINES 48-89
 
 .. code-block:: Python
 
@@ -169,15 +169,28 @@ Visualization of vector fields with matplotlib
 
         return ax
 
-    visualize(quadric_mesh, PrincipalDir1)
+    ax1 = visualize(quadric_mesh, PrincipalDir1)
+    ax2 = visualize(quadric_mesh, PrincipalDir2)
     plt.show()
 
 
 
-.. image-sg:: /auto_examples/images/sphx_glr_example_curvature_directions_001.png
-   :alt: example curvature directions
-   :srcset: /auto_examples/images/sphx_glr_example_curvature_directions_001.png
-   :class: sphx-glr-single-img
+.. rst-class:: sphx-glr-horizontal
+
+
+    *
+
+      .. image-sg:: /auto_examples/images/sphx_glr_example_curvature_directions_001.png
+         :alt: example curvature directions
+         :srcset: /auto_examples/images/sphx_glr_example_curvature_directions_001.png
+         :class: sphx-glr-multi-img
+
+    *
+
+      .. image-sg:: /auto_examples/images/sphx_glr_example_curvature_directions_002.png
+         :alt: example curvature directions
+         :srcset: /auto_examples/images/sphx_glr_example_curvature_directions_002.png
+         :class: sphx-glr-multi-img
 
 
 
@@ -186,7 +199,7 @@ Visualization of vector fields with matplotlib
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.343 seconds)
+   **Total running time of the script:** (0 minutes 0.524 seconds)
 
 
 .. _sphx_glr_download_auto_examples_example_curvature_directions.py:

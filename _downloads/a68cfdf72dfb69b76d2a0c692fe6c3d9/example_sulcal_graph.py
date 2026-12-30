@@ -2,477 +2,468 @@
 .. _example_sulcal_graph:
 
 ===================================
-Example of sulcal graph in slam
+Sulcal graph construction in SLAM
 ===================================
+
+This example demonstrates the full pipeline for building and analysing a
+sulcal graph from a cortical surface mesh using the Depth Potential Function
+(DPF*, Auzias 2015):
+
+1. **Fast path** – ``extract_sulcal_graph`` runs the full watershed in one
+   call and returns both the graph *and* four vertex textures.
+2. **Explicit path** – ``compute_mesh_features`` → ``watershed`` →
+   ``get_sulcal_graph`` gives full control over thresholds.
+3. **Node / edge attributes** – pit depth, basin area, Euclidean & geodesic
+   inter-pit distances.
+4. **Cross-subject projection** – ``vertex_index_interpolation`` maps pits
+   onto a target spherical mesh via nearest-neighbour lookup.
+5. **Visualisation** – histograms of graph attributes and 3-D mesh overlays.
 """
 
 # Authors:
-# Lucile Hashimoto lucile-hashimoto
+# Lucile Hashimoto <lucile-hashimoto>
 # Guillaume Auzias <guillaume.auzias@univ-amu.fr>
 
 # License: MIT
 # sphinx_gallery_thumbnail_number = 2
 
+# %%
 ###############################################################################
-# importation of slam modules
+# Part 1 – Imports and data loading
+###############################################################################
 import time
-import numpy as np
+import warnings
+
 import networkx as nx
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
 import slam.io as sio
+import slam.plot as splt
+import slam.remeshing as srem
 import slam.sulcal_graph as ssg
 import slam.watershed as swat
-import slam.remeshing as srem
 
-
-###############################################################################
-# loading an examplar mesh and corresponding texture
+# -------------------------------------------------------------------------
+# Mesh and DPF texture
+# -------------------------------------------------------------------------
 path_to_mesh = "../examples/data/example_mesh.gii"
 path_to_texture = "../examples/data/example_texture.gii"
-path_to_mask = None
+path_to_mask = None          # set to a .gii path to exclude the cingular pole
+
 mesh = sio.load_mesh(path_to_mesh)
-side = "left"
 texture = sio.load_texture(path_to_texture)
 dpf = np.array(texture.darray[0])
 
-# define the exclusion mask (cingular pole)
-if path_to_mask is not None:
-    mask = sio.load_texture(path_to_mask).darray[0]
-else:
-    mask = None
+mask = sio.load_texture(path_to_mask).darray[0] if path_to_mask else None
 
-thresh_dist_perc=0
-thresh_ridge=0
-thresh_area_perc=0
+n_vert = mesh.vertices.shape[0]
+n_face = mesh.faces.shape[0]
+print(f"Mesh: {n_vert} vertices, {n_face} faces")
+print(f"DPF range: [{dpf.min():.4f}, {dpf.max():.4f}]")
+
+# Watershed thresholds (no merging → all basins kept)
+thresh_dist_perc = 0
+thresh_ridge = 0
+thresh_area_perc = 0
+
+# %%
 ###############################################################################
-# extract the sulcal graph from a mesh
-g = ssg.extract_sulcal_graph(mesh,
-                             thresh_dist_perc=thresh_dist_perc,
-                             thresh_ridge=thresh_ridge,
-                             thresh_area_perc=thresh_area_perc,
-                             mask=mask)
-
+# Part 2 – Fast path: extract_sulcal_graph
 ###############################################################################
-# add an attribute to nodes
-g = ssg.add_node_attribute_from_texture(g, dpf, attribute_name='pit_depth')
-print("Node attributes:\n", g.nodes[0].keys())
-print("First node:\n", g.nodes[0])
+# ``extract_sulcal_graph`` is the one-stop wrapper: it calls
+# ``compute_mesh_features``, ``watershed``, ``get_sulcal_graph`` and
+# ``get_textures_from_graph`` in sequence, returning the graph *and* the four
+# vertex textures that Fix 3 of the code review made available.
 
-###############################################################################
-# add an attribute to edges
-g = ssg.add_edge_attribute_from_texture(g, dpf, attribute_name='ridge_depth_bis')
-print("Edge attributes:\n", g.edges[list(g.edges)[0]].keys())
-print("First edge:\n", g.edges[list(g.edges)[0]])
-
-# print the number of edges in the graph
-print("number of edges in the graph: ",g.number_of_edges())
-###############################################################################
-##### compute Euclidian distance between pits and to the ridge
-print("compute Euclidian dist")
-t1=time.time()
-g = ssg.add_edge_attribute_euclidian_distances(g,mesh)
-t2=time.time()
-print("cpu time=",t2-t1)
-
-##### compute geodesic distance between pits and to the ridge
-print("compute geodesic dist")
-t1=time.time()
-g = ssg.add_edge_attribute_geodesic_distances(g,mesh)
-t2=time.time()
-print("cpu time=",t2-t1)
-
-edges_euclidian_dist = (np.array(list(nx.get_edge_attributes(
-            g, "euclidian_distance_btw_pits").values())))
-edges_geo_dist = (np.array(list(nx.get_edge_attributes(
-            g, "geodesic_distance_btw_pits").values())))
-
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-fig_comp1 = go.Figure(data=[go.Scatter(
-    x=edges_geo_dist,
-    y=edges_euclidian_dist,
-    mode='markers',
-    marker_color='red',
-
-)])
-# Update layout
-fig_comp1.update_layout(
-    title='geo dist VS euclidian dist',
-    xaxis_title='edges_geo_dist',
-    yaxis_title='edges_euclidian_dist'
+print("\n--- Part 2: extract_sulcal_graph (fast path) ---")
+g_fast, atex_labels, atex_pits, atex_ridges, atex_boundaries = (
+    ssg.extract_sulcal_graph(
+        mesh,
+        thresh_dist_perc=thresh_dist_perc,
+        thresh_ridge=thresh_ridge,
+        thresh_area_perc=thresh_area_perc,
+        mask=mask,
+    )
 )
-fig_comp1.show()
-fig_comp1
 
-###############################################################################
-# add mean value to nodes attributes
-g = ssg.add_mean_value_to_nodes(g, dpf, attribute_name='basin_mean_depth')
+print(f"Graph: {g_fast.number_of_nodes()} nodes (basins), "
+      f"{g_fast.number_of_edges()} edges (ridges)")
+print(f"Texture shapes — labels:{atex_labels.shape}  pits:{atex_pits.shape}  "
+      f"ridges:{atex_ridges.shape}  boundaries:{atex_boundaries.shape}")
+print(f"Pit vertices (atex_pits==1): {int(atex_pits.sum())}")
+print(f"Ridge vertices (atex_ridges==1): {int(atex_ridges.sum())}")
+print(f"Boundary vertices (atex_boundaries==1): {int(atex_boundaries.sum())}")
 
-###############################################################################
-# get textures from graph
-atex_labels, atex_pits, atex_ridges, atex_boundaries = ssg.get_textures_from_graph(g, mesh)
+# Invariant: pits and ridge vertices must be disjoint
+overlap = int(np.sum((atex_pits == 1) & (atex_ridges == 1)))
+print(f"Pit / ridge vertex overlap (must be 0): {overlap}")
+assert overlap == 0, "Pit/ridge overlap detected – check watershed fixes!"
 
+# %%
 ###############################################################################
-# A more detailed computation of the sulcal graph
-# with explicit call to the watershed
+# Part 3 – Explicit path: full control over watershed
 ###############################################################################
-# compute curvature, dpf and voronoi
-mean_curvature, dpf, voronoi = swat.compute_mesh_features(mesh)
+# Using the individual functions lets you inspect intermediate outputs.
 
-###############################################################################
-# extract sulcal pits and associated basins
+print("\n--- Part 3: explicit watershed path ---")
+mean_curvature, dpf_ws, voronoi = swat.compute_mesh_features(mesh)
+
+t0 = time.time()
 basins, ridges, adjacency = swat.watershed(
-    mesh, voronoi, dpf, thresh_dist_perc, thresh_ridge, thresh_area_perc, mask)
+    mesh, voronoi, dpf_ws,
+    thresh_dist_perc, thresh_ridge, thresh_area_perc,
+    mask,
+)
+print(f"Watershed: {len(basins)} basins, {len(ridges)} ridges  "
+      f"({time.time()-t0:.2f} s)")
 
-# generate the sulcal graph
 g = ssg.get_sulcal_graph(adjacency, basins, ridges)
 
-###############################################################################
-# generate the textures from graph
-atex_labels_graph, atex_pits_graph, atex_ridges_graph, atex_boundaries = (ssg.get_textures_from_graph
-                                    (g, mesh))
-# compare the textures extracted from the watershed with the ones extarcted from the graph
-# they should be identical
-print("vertex-to-vertex difference between the texture extracted from the "
-      "watershed and the one extracted from the graph, should be strictly qual to 0")
-print(np.max(atex_ridges-atex_ridges_graph))
+# -------------------------------------------------------------------------
+# Cross-check: textures from explicit path must match fast path
+# -------------------------------------------------------------------------
+atex_labels_g, atex_pits_g, atex_ridges_g, atex_boundaries_g = (
+    ssg.get_textures_from_graph(g, mesh)
+)
+ridge_max_diff = np.max(np.abs(atex_ridges - atex_ridges_g))
+print(f"Max |ridge texture fast − explicit|: {ridge_max_diff:.6f}  (must be 0)")
+assert ridge_max_diff == 0, "Texture mismatch between fast and explicit paths!"
 
+# %%
 ###############################################################################
-# add as a new node attribute the 3D coordinates of the vertex corresponding to
-# the pit in the mesh used to compute the watershed
-g = ssg.add_coords_attribute(g, mesh,
-                                    attribute_vert_index='pit_index',
-                                    new_attribute_key='3dcoords')
-print("First node:\n", g.nodes[0])
+# Part 4 – Enrich graph with attributes
+###############################################################################
 
+print("\n--- Part 4: graph attribute enrichment ---")
+
+# -- Node attributes --
+g = ssg.add_node_attribute_from_texture(g, dpf_ws, attribute_name='pit_depth')
+g = ssg.add_mean_value_to_nodes(g, dpf_ws, attribute_name='basin_mean_depth')
+print("Node attribute keys:", list(g.nodes[0].keys()))
+
+# -- Edge attributes --
+g = ssg.add_edge_attribute_from_texture(g, dpf_ws, attribute_name='ridge_depth_dpf')
+
+t0 = time.time()
+g = ssg.add_edge_attribute_euclidian_distances(g, mesh)
+print(f"Euclidean distances: {time.time()-t0:.3f} s")
+
+t0 = time.time()
+g = ssg.add_edge_attribute_geodesic_distances(g, mesh)
+print(f"Geodesic distances:  {time.time()-t0:.3f} s")
+
+first_edge = list(g.edges)[0]
+print("Edge attribute keys:", list(g.edges[first_edge].keys()))
+
+# -- Collect arrays for plots --
+nodes_pit_depth = np.array(list(
+    nx.get_node_attributes(g, "pit_depth").values()))
+nodes_basin_area = np.array(list(
+    nx.get_node_attributes(g, "basin_area").values()))
+nodes_basin_label = np.array(list(
+    nx.get_node_attributes(g, "basin_label").values()))
+nodes_basin_mean_depth = np.array(list(
+    nx.get_node_attributes(g, "basin_mean_depth").values()))
+
+edges_ridge_depth = np.array(list(
+    nx.get_edge_attributes(g, "ridge_depth").values()))
+edges_ridge_height_min = np.array(list(
+    nx.get_edge_attributes(g, "ridge_height_min").values()))
+edges_ridge_height_max = np.array(list(
+    nx.get_edge_attributes(g, "ridge_height_max").values()))
+diff_ridge_height = edges_ridge_height_max - edges_ridge_height_min
+
+edges_eucl_dist = np.array(list(
+    nx.get_edge_attributes(g, "euclidian_distance_btw_pits").values()))
+edges_geo_dist = np.array(list(
+    nx.get_edge_attributes(g, "geodesic_distance_btw_pits").values()))
+
+# -- Print summary table --
+print("\nNode attribute summary")
+print(f"  {'Attribute':<25} {'min':>8} {'mean':>8} {'max':>8}")
+for name, arr in [("pit_depth", nodes_pit_depth),
+                  ("basin_area", nodes_basin_area),
+                  ("basin_mean_depth", nodes_basin_mean_depth)]:
+    print(f"  {name:<25} {arr.min():8.4f} {arr.mean():8.4f} {arr.max():8.4f}")
+
+print("\nEdge attribute summary")
+print(f"  {'Attribute':<30} {'min':>8} {'mean':>8} {'max':>8}")
+for name, arr in [("ridge_depth", edges_ridge_depth),
+                  ("ridge_height_min", edges_ridge_height_min),
+                  ("ridge_height_max", edges_ridge_height_max),
+                  ("diff_ridge_height", diff_ridge_height),
+                  ("eucl_dist_btw_pits", edges_eucl_dist),
+                  ("geo_dist_btw_pits", edges_geo_dist)]:
+    print(f"  {name:<30} {arr.min():8.4f} {arr.mean():8.4f} {arr.max():8.4f}")
+
+# %%
 ###############################################################################
-# add as a new node attribute the 3D coordinates of the vertex corresponding to
-# the pit in the spherical mesh obtained from the original mesh, so that 'pit_index'
-# also gives the corresponding vertex in that mesh
+# Part 5 – Geodesic vs Euclidean distance scatter
+###############################################################################
+
+fig_geo_vs_eucl = go.Figure(data=[go.Scatter(
+    x=edges_geo_dist,
+    y=edges_eucl_dist,
+    mode='markers',
+    marker=dict(color='steelblue', size=5, opacity=0.7,
+                line=dict(color='white', width=0.5)),
+    name='ridge pairs',
+)])
+# Diagonal reference line (geo ≥ eucl always)
+dmax = max(edges_geo_dist.max(), edges_eucl_dist.max())
+fig_geo_vs_eucl.add_trace(go.Scatter(
+    x=[0, dmax], y=[0, dmax],
+    mode='lines',
+    line=dict(color='red', dash='dash', width=1),
+    name='geo = eucl',
+))
+fig_geo_vs_eucl.update_layout(
+    title='Geodesic vs Euclidean inter-pit distance',
+    xaxis_title='Geodesic distance (mm)',
+    yaxis_title='Euclidean distance (mm)',
+    legend=dict(x=0.02, y=0.98),
+)
+fig_geo_vs_eucl.show()
+fig_geo_vs_eucl
+
+# %%
+###############################################################################
+# Part 6 – Attribute distribution dashboard (8 panels)
+###############################################################################
+
+
+def _hist(values, title, xlabel, color):
+    return go.Histogram(
+        x=values, nbinsx=12,
+        histnorm='probability density',
+        marker_color=color, opacity=0.7,
+        name=title,
+    )
+
+
+fig_dist = make_subplots(
+    rows=2, cols=4,
+    subplot_titles=[
+        'Pit depth (DPF*)', 'Basin area (mm²)',
+        'Basin mean depth', 'Pit depth vs area',
+        'Ridge depth (DPF*)', 'Ridge height min',
+        'Ridge height max', 'Δ ridge height',
+    ],
+)
+
+# Row 1: node attributes
+fig_dist.add_trace(_hist(nodes_pit_depth, 'pit_depth', 'DPF*', 'royalblue'),
+                   row=1, col=1)
+fig_dist.add_trace(_hist(nodes_basin_area, 'basin_area', 'mm²', 'seagreen'),
+                   row=1, col=2)
+fig_dist.add_trace(_hist(nodes_basin_mean_depth, 'basin_mean_depth', 'DPF*', 'darkorange'),
+                   row=1, col=3)
+fig_dist.add_trace(go.Scatter(
+    x=nodes_basin_area, y=nodes_pit_depth,
+    mode='markers',
+    marker=dict(color='crimson', size=4, opacity=0.6),
+    name='pit_depth vs basin_area',
+), row=1, col=4)
+
+# Row 2: edge attributes
+fig_dist.add_trace(_hist(edges_ridge_depth, 'ridge_depth', 'DPF*', 'gold'),
+                   row=2, col=1)
+fig_dist.add_trace(_hist(edges_ridge_height_min, 'h_min', 'DPF*', 'mediumturquoise'),
+                   row=2, col=2)
+fig_dist.add_trace(_hist(edges_ridge_height_max, 'h_max', 'DPF*', 'mediumpurple'),
+                   row=2, col=3)
+fig_dist.add_trace(_hist(diff_ridge_height, 'Δh', 'DPF*', 'mediumspringgreen'),
+                   row=2, col=4)
+
+fig_dist.update_layout(
+    title_text='Sulcal graph attribute distributions',
+    height=600, showlegend=False,
+)
+# Axis labels
+for col, xlabel in enumerate(['DPF*', 'mm²', 'DPF*', 'mm²'], start=1):
+    fig_dist.update_xaxes(title_text=xlabel, row=1, col=col)
+for col, xlabel in enumerate(['DPF*', 'DPF*', 'DPF*', 'DPF*'], start=1):
+    fig_dist.update_xaxes(title_text=xlabel, row=2, col=col)
+fig_dist.show()
+fig_dist
+
+# %%
+###############################################################################
+# Part 7 – Cross-subject projection via spherical registration
+###############################################################################
+
+print("\n--- Part 7: cross-subject projection ---")
+
 source_spherical_mesh_file = "../examples/data/example_mesh_spherical.gii"
 source_spherical_mesh = sio.load_mesh(source_spherical_mesh_file)
-
-g = ssg.add_coords_attribute(g, source_spherical_mesh,
-                                    attribute_vert_index='pit_index',
-                                    new_attribute_key='sphere_3dcoords')
-print("First node:\n", g.nodes[0])
-
-###############################################################################
-# Load another mesh and corresponding spherical version to be used as a target
-# onto which the graph will be projected
 target_mesh_file = "../examples/data/example_mesh_2.gii"
 target_mesh = sio.load_mesh(target_mesh_file)
 target_spherical_mesh_file = "../examples/data/example_mesh_2_spherical.gii"
 target_spherical_mesh = sio.load_mesh(target_spherical_mesh_file)
 
-###############################################################################
-# Project the depth texture using
-# resampling.texture_spherical_interpolation_nearest_neighbor for the visu
+# Attach 3-D coordinates to nodes for source and target spheres
+g = ssg.add_coords_attribute(
+    g, mesh,
+    attribute_vert_index='pit_index',
+    new_attribute_key='3dcoords',
+)
+g = ssg.add_coords_attribute(
+    g, source_spherical_mesh,
+    attribute_vert_index='pit_index',
+    new_attribute_key='sphere_3dcoords',
+)
+
+# Map pits onto target sphere using nearest-neighbour interpolation
+g = ssg.vertex_index_interpolation(
+    g, target_spherical_mesh,
+    graph_spherical_coords_attribute='sphere_3dcoords',
+    interpolated_attribute='interpolated_pits_index',
+)
+g = ssg.add_coords_attribute(
+    g, target_spherical_mesh,
+    attribute_vert_index='interpolated_pits_index',
+    new_attribute_key='target_sphere_3dcoords',
+)
+g = ssg.add_coords_attribute(
+    g, target_mesh,
+    attribute_vert_index='interpolated_pits_index',
+    new_attribute_key='target_mesh_3dcoords',
+)
+
+interp_pits_inds = np.array(list(
+    nx.get_node_attributes(g, 'interpolated_pits_index').values()))
+print(f"Nodes: {g.number_of_nodes()}  |  Edges: {g.number_of_edges()}")
+print(f"Source pit indices range:  "
+      f"[{np.array(list(nx.get_node_attributes(g, 'pit_index').values())).min()}, "
+      f"{np.array(list(nx.get_node_attributes(g, 'pit_index').values())).max()}]")
+print(f"Interpolated pit indices range:  "
+      f"[{interp_pits_inds.min()}, {interp_pits_inds.max()}]")
+
+# Reproject DPF from source to target sphere for texture overlay
 interpolated_dpf = srem.texture_spherical_interpolation_nearest_neighbor(
-    source_spherical_mesh, target_spherical_mesh, dpf)
+    source_spherical_mesh, target_spherical_mesh, dpf_ws)
 
+# %%
 ###############################################################################
-# Compute the 'interpolated_pits_index' corresponding to the index of the nearest neighbor
-# of each pit in the target spherical mesh
-g = ssg.vertex_index_interpolation(g, target_spherical_mesh,
-                                              graph_spherical_coords_attribute='sphere_3dcoords',
-                                              interpolated_attribute='interpolated_pits_index')
-print("Get the number of nodes in the graph:\n", g.number_of_nodes())
-print("Get the number of edges in the graph:\n", g.number_of_edges())
-print("Get the number of edges incident to the node 1:\n", g.degree[1])
-print("Show the first node:\n", g.nodes[0])
-print("Print the attributes of the first node:\n", g.nodes[0].keys())
-print("Show the first edge:\n", g.edges[0,4])
-print("Print the attributes of the first edge:\n", g.edges[0,4].keys())
-
+# Part 8 – 3-D visualisations
 ###############################################################################
-# Here is the way to get the list of 'interpolated_pits_index' for all nodes
-interp_pits_inds = np.array(list(nx.get_node_attributes(g, 'interpolated_pits_index').values()))
 
-###############################################################################
-# add as a new node attribute the 3D coordinates of the vertex corresponding to
-# # the inperpolated pit in the target spherical mesh
-g = ssg.add_coords_attribute(g, target_spherical_mesh,
-                                    attribute_vert_index='interpolated_pits_index',
-                                    new_attribute_key='target_sphere_3dcoords')
-print("Show the first node to see the impact of the previous command:\n", g.nodes[0])
+out_shift = 0.5  # mm above mesh surface for graph overlays
 
-###############################################################################
-# add as a new node attribute the 3D coordinates of the vertex corresponding to
-# # the inperpolated pit in the target mesh
-g = ssg.add_coords_attribute(g, target_mesh,
-                                    attribute_vert_index='interpolated_pits_index',
-                                    new_attribute_key='target_mesh_3dcoords')
-print("Show the first node to see the impact of the previous command:\n", g.nodes[0])
+# -- Fig 1: source mesh + sulcal graph (pits, ridges, edges) --
+tex_plot = dpf_ws.copy()
+tex_plot[atex_boundaries == 1] = dpf_ws.min()
 
-###############################################################################
-# Get and visualize the distribution of some attirbutes on nodes and edges
-nodes_pit_depth = (np.array(list(nx.get_node_attributes(
-            g, "pit_depth").values())))
-nodes_basin_area = (np.array(list(nx.get_node_attributes(
-            g, "basin_area").values())))
-nodes_basin_label = (np.array(list(nx.get_node_attributes(
-            g, "basin_label").values())))
-
-edges_ridge_depth = (np.array(list(nx.get_edge_attributes(
-            g, "ridge_depth").values())))
-edges_ridge_height_min = (np.array(list(nx.get_edge_attributes(
-            g, "ridge_height_min").values())))
-edges_ridge_height_max = (np.array(list(nx.get_edge_attributes(
-            g, "ridge_height_max").values())))
-diff_ridge_height = edges_ridge_height_max-edges_ridge_height_min
-
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-
-fig = make_subplots(rows=2, cols=4)
-## nodes_pit_depth
-fig_nodes_pit_depth = go.Figure(data=[go.Histogram(
-    x=nodes_pit_depth,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='blue',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_nodes_pit_depth.update_layout(
-    title='nodes_pit_depth',
-    xaxis_title='dpf*',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_nodes_pit_depth.data[0], row=1, col=1)
-## pits depth
-fig_nodes_basin_area = go.Figure(data=[go.Histogram(
-    x=nodes_basin_area,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='green',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_nodes_basin_area.update_layout(
-    title='nodes_basin_area',
-    xaxis_title='mm2',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_nodes_basin_area.data[0], row=1, col=2)
-## pits depth VS label
-fig_nodes_pit_depth_vs_label = go.Figure(data=[go.Scatter(
-    x=nodes_basin_label,
-    y=nodes_pit_depth,
-    mode='markers',
-    marker_color='red',
-
-)])
-# Update layout
-fig_nodes_pit_depth_vs_label.update_layout(
-    title='pit_depth VS bassin_label',
-    xaxis_title='label',
-    yaxis_title='pit_depth'
-)
-fig.add_trace(fig_nodes_pit_depth_vs_label.data[0], row=1, col=3)
-## basin_area VS label
-fig_nodes_basin_area_vs_label = go.Figure(data=[go.Scatter(
-    x=nodes_basin_label,
-    y=nodes_basin_area,
-    mode='markers',
-    marker_color='black',
-)])
-# Update layout
-fig_nodes_basin_area_vs_label.update_layout(
-    title='basin_area VS bassin_label',
-    xaxis_title='label',
-    yaxis_title='basin_area'
-)
-fig.add_trace(fig_nodes_basin_area_vs_label.data[0], row=1, col=4)
-
-
-### edges
-## edges_ridge_depth
-fig_edges_ridge_depth = go.Figure(data=[go.Histogram(
-    x=edges_ridge_depth,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='yellow',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_edges_ridge_depth.update_layout(
-    title='edges_ridge_depth',
-    xaxis_title='dpf*',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_edges_ridge_depth.data[0], row=2, col=1)
-## edges_ridge_height_min
-fig_edges_ridge_height_min = go.Figure(data=[go.Histogram(
-    x=edges_ridge_height_min,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='cyan',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_edges_ridge_height_min.update_layout(
-    title='edges_ridge_height_min',
-    xaxis_title='edges_ridge_height_min',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_edges_ridge_height_min.data[0], row=2, col=2)
-## edges_ridge_depth_max
-fig_edges_ridge_height_max = go.Figure(data=[go.Histogram(
-    x=edges_ridge_height_max,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='violet',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_edges_ridge_height_max.update_layout(
-    title='edges_ridge_height_max',
-    xaxis_title='edges_ridge_height_max',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_edges_ridge_height_max.data[0], row=2, col=3)
-## diff_ridge_height
-fig_diff_ridge_height = go.Figure(data=[go.Histogram(
-    x=diff_ridge_height,
-    nbinsx=10,  # Number of bins
-    histnorm='probability',
-    marker_color='green',  # Bar color
-    opacity=0.4  # Bar opacity
-)])
-# Update layout
-fig_diff_ridge_height.update_layout(
-    title='diff_ridge_height',
-    xaxis_title='diff_ridge_height',
-    yaxis_title='Count'
-)
-fig.add_trace(fig_diff_ridge_height.data[0], row=2, col=4)
-fig.show()
-fig
-
-#############################################################################
-# VISUALIZATION USING plotly
-#############################################################################
-
-import slam.plot as splt
-
-mesh_data = {
-    "vertices": mesh.vertices,
-    "faces": mesh.faces,
-    "opacity": 0.5,
-    "title": 'Source'
-}
-tex_plot = dpf.copy()
-min_dpf = min(dpf)
-tex_plot[atex_boundaries==1] = min_dpf
-
-intensity_data_1 = {
-    "values": tex_plot,
-    "mode": "vertex",
-}
 fig1 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data_1)
-fig1 = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=True, fig=fig1)
+    mesh_data={"vertices": mesh.vertices, "faces": mesh.faces,
+               "opacity": 0.5, "title": "Source mesh – boundaries"},
+    intensity_data={"values": tex_plot, "mode": "vertex"},
+)
+fig1 = splt.plot_graph_on_mesh(
+    g, mesh, vertex_index_attribute='pit_index',
+    out_shift=out_shift, show_edge_ridge=True, fig=fig1,
+)
 fig1.show()
 fig1
 
-fig1_bis = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data_1)
-fig1_bis = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=True, fig=fig1_bis)
+# %%
+# -- Fig 2: ridge vertices coloured by Δ ridge height --
+fig2 = splt.plot_mesh(
+    mesh_data={"vertices": mesh.vertices, "faces": mesh.faces,
+               "opacity": 0.5, "title": "Source mesh – Δ ridge height"},
+    intensity_data={"values": tex_plot, "mode": "vertex"},
+)
+fig2 = splt.plot_graph_on_mesh(
+    g, mesh, vertex_index_attribute='pit_index',
+    out_shift=out_shift, show_edge_ridge=True, fig=fig2,
+)
 ridge_coords = splt.coords_outward_shift(
     list(nx.get_edge_attributes(g, 'ridge_index').values()),
-    mesh, out_shift=0.5)
+    mesh, out_shift=out_shift,
+)
 trace_ridges = splt.plot_points(
     ridge_coords,
-    marker={"size": 6, "color": diff_ridge_height, "symbol": "diamond", "line": {"color": "black", "width": 2}},
+    marker={"size": 6, "color": diff_ridge_height,
+            "colorscale": "Viridis",
+            "colorbar": {"title": "Δ ridge height", "thickness": 12},
+            "symbol": "diamond",
+            "line": {"color": "black", "width": 1}},
 )
-fig1_bis.add_trace(trace_ridges)
-fig1_bis.show()
-fig1_bis
-
-
-intensity_data = {
-    "values": dpf,
-    "mode": "vertex",
-}
-fig2 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data)
-fig2 = splt.plot_graph_on_mesh(g, mesh, vertex_index_attribute='pit_index', out_shift=0.5, show_edge_ridge=False, fig=fig2)
+fig2.add_trace(trace_ridges)
 fig2.show()
 fig2
 
-mesh_data = {
-    "vertices": source_spherical_mesh.vertices,
-    "faces": source_spherical_mesh.faces,
-    "title": 'Source spherical'
-}
+# %%
+# -- Fig 3: source mesh + graph, raw DPF overlay --
 fig3 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data)
-# add the pits to the plot
-pits_coords = np.array(list(nx.get_node_attributes(g, 'sphere_3dcoords').values()))
-trace_points = splt.plot_points(
-    pits_coords,
-    marker={"size": 6, "color": "red", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
+    mesh_data={"vertices": mesh.vertices, "faces": mesh.faces,
+               "opacity": 0.5, "title": "Source mesh – DPF"},
+    intensity_data={"values": dpf_ws, "mode": "vertex"},
 )
-fig3.add_trace(trace_points)
+fig3 = splt.plot_graph_on_mesh(
+    g, mesh, vertex_index_attribute='pit_index',
+    out_shift=out_shift, show_edge_ridge=False, fig=fig3,
+)
 fig3.show()
 fig3
 
-
-mesh_data = {
-    "vertices": target_spherical_mesh.vertices,
-    "faces": target_spherical_mesh.faces,
-    "title": 'Target sphere'
-}
-intensity_data = {
-    "values": interpolated_dpf,
-    "mode": "vertex",
-}
+# %%
+# -- Fig 4: source spherical mesh + source pit locations --
+pits_coords_sphere = np.array(
+    list(nx.get_node_attributes(g, 'sphere_3dcoords').values()))
 fig4 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data)
-# add the pits to the plot
-pits_init = splt.plot_points(
-    pits_coords,
-    marker={"size": 6, "color": "red", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
+    mesh_data={"vertices": source_spherical_mesh.vertices,
+               "faces": source_spherical_mesh.faces,
+               "title": "Source sphere – pit locations"},
+    intensity_data={"values": dpf_ws, "mode": "vertex"},
 )
-fig4.add_trace(pits_init)
-# add the interpolated pits to the plot
-interp_pits_coords_sphere = np.array(list(nx.get_node_attributes(g, 'target_sphere_3dcoords').values()))
-pits_interpolated = splt.plot_points(
-    interp_pits_coords_sphere,
-    marker={"size": 6, "color": "violet", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
-)
-fig4.add_trace(pits_interpolated)
+fig4.add_trace(splt.plot_points(
+    pits_coords_sphere,
+    marker={"size": 6, "color": "red", "symbol": "square",
+            "opacity": 0.8, "line": {"color": "black", "width": 2}},
+))
 fig4.show()
 fig4
 
-
-mesh_data = {
-    "vertices": target_mesh.vertices,
-    "faces": target_mesh.faces,
-    "title": 'Target mesh'
-}
-intensity_data = {
-    "values": interpolated_dpf,
-    "mode": "vertex",
-}
+# %%
+# -- Fig 5: target spherical mesh – source (red) & interpolated (violet) pits --
+pits_coords_target_sphere = np.array(
+    list(nx.get_node_attributes(g, 'target_sphere_3dcoords').values()))
 fig5 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data)
-# add the interpolated pits to the plot
-interp_pits_coords_mesh = np.array(list(nx.get_node_attributes(g, 'target_mesh_3dcoords').values()))
-pits_interpolated = splt.plot_points(
-    interp_pits_coords_mesh,
-    marker={"size": 6, "color": "violet", "symbol": "square", "opacity": 0.8, "line": {"color": "black", "width": 2}}
+    mesh_data={"vertices": target_spherical_mesh.vertices,
+               "faces": target_spherical_mesh.faces,
+               "title": "Target sphere – source (red) vs interpolated (violet) pits"},
+    intensity_data={"values": interpolated_dpf, "mode": "vertex"},
 )
-fig5.add_trace(pits_interpolated)
+fig5.add_trace(splt.plot_points(
+    pits_coords_sphere,
+    marker={"size": 6, "color": "red", "symbol": "square",
+            "opacity": 0.8, "line": {"color": "black", "width": 2}},
+))
+fig5.add_trace(splt.plot_points(
+    pits_coords_target_sphere,
+    marker={"size": 6, "color": "violet", "symbol": "square",
+            "opacity": 0.8, "line": {"color": "black", "width": 2}},
+))
 fig5.show()
 fig5
 
-
-
+# %%
+# -- Fig 6: target mesh – interpolated pits --
+pits_coords_target_mesh = np.array(
+    list(nx.get_node_attributes(g, 'target_mesh_3dcoords').values()))
+fig6 = splt.plot_mesh(
+    mesh_data={"vertices": target_mesh.vertices,
+               "faces": target_mesh.faces,
+               "title": "Target mesh – interpolated pits"},
+    intensity_data={"values": interpolated_dpf, "mode": "vertex"},
+)
+fig6.add_trace(splt.plot_points(
+    pits_coords_target_mesh,
+    marker={"size": 6, "color": "violet", "symbol": "square",
+            "opacity": 0.8, "line": {"color": "black", "width": 2}},
+))
+fig6.show()
+fig6
