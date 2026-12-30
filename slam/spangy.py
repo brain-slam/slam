@@ -1,32 +1,29 @@
 """Spectral Analysis of Gyrification (SPANGY)
 
-
 This module implements the Spectral Analysis framework described in [1]_ and
-applied in [2]_. Hence this module:
+applied in [2]_:
 
-1. Perform spectral decomposition of a mesh (eigenvalues and eigenfunctions
-   of the laplace-beltrami operator defined on the mesh), i.e. obtaining a
-   functional basis
-2. Decompose a scalar function living on the mesh (e.g. mean
-   curvature) in this functional basis
-3. Compute the power spectrum associated to the obtained spectral decomposition
-4. Group power spectrum into frequency bands of interest
-
+1. Perform spectral decomposition of a mesh — eigenvalues and eigenfunctions
+   of the Laplace-Beltrami operator defined on the mesh — to obtain a
+   functional basis.
+2. Decompose a scalar function living on the mesh (e.g. mean curvature) in
+   this functional basis.
+3. Compute the power spectrum associated with the obtained spectral
+   decomposition.
+4. Group the power spectrum into frequency bands of interest.
+5. Compute the locally dominant spectral band at every vertex.
 
 References
 ----------
-.. [1] D. Germanaud*, J. Lefevre*,R. Toro, C. Fischer, J.Dubois, L.
- Hertz-Pannier, J.F. Mangin, Larger is twistier:Spectral Analysis of
- Gyrification (SPANGY) applied to adult brain size polymorphism,
- Neuroimage, 63 (3), 1257-1272, 2012.
+.. [1] D. Germanaud*, J. Lefevre*, R. Toro, C. Fischer, J. Dubois,
+   L. Hertz-Pannier, J.F. Mangin, "Larger is twistier: Spectral Analysis of
+   Gyrification (SPANGY) applied to adult brain size polymorphism,"
+   *NeuroImage*, 63(3), 1257–1272, 2012.
 
-.. [2] D. Germanaud, J. Lefèvre, C. Fischer, M. Bintner, A. Curie, V.
- des Portes, S. Eliez, M. Elmaleh-Bergès, D. Lamblin, S. Passemard,
- G. Operto, M. Schaer, A. Verloes, R. Toro, J.F. Mangin, L. Hertz-Pannier,
- Simplified gyral pattern in severe developmental microcephalies?
- New insights from allometric modeling for spatial and spectral analysis
- of gyrification,NeuroImage,Volume 102, Part 2, 2014,
- Pages 317-331, ISSN 1053-8119,
+.. [2] D. Germanaud, J. Lefèvre, C. Fischer, et al., "Simplified gyral
+   pattern in severe developmental microcephalies? New insights from allometric
+   modeling for spatial and spectral analysis of gyrification,"
+   *NeuroImage*, 102(2), 317–331, 2014.
 """
 
 import numpy as np
@@ -34,33 +31,33 @@ from scipy.sparse.linalg import eigsh
 
 import slam.differential_geometry as sdg
 
+#: Maximum allowed number of spectral bands (guards against near-zero Fiedler).
+_MAX_NLEVELS = 20
+
 
 def eigenpairs(mesh, nb_eig):
-    """Compute nb_eig eigen pairs (eigen value and associated eigenvector) of
-    the Laplace-Beltrami operator defined on the input mesh
+    """Compute the *nb_eig* smallest eigenpairs of the mesh Laplace-Beltrami
+    operator.
 
-    The nb_eig smallest eigen pairs of the spectrum of the discrete
-    Laplace-Beltrami operator.
+    Uses the shift-invert mode of :func:`scipy.sparse.linalg.eigsh` so that
+    LAPACK's efficient largest-eigenvalue routines can be exploited
+    (see the `SciPy ARPACK tutorial
+    <https://docs.scipy.org/doc/scipy/tutorial/arpack.html>`_).
 
     Parameters
     ----------
-    mesh : Base.Trimesh
+    mesh : trimesh.Trimesh
+    nb_eig : int
+        Number of eigenpairs to compute.
 
-    nb_eig : Int
-        number of eigenpairs to compute.
     Returns
     -------
-    eig_val : Array of float
-        eigenvalues computed.
-    eig_vec : Array of float
-        eigenvectors computed.
-    Notes
-    -----
-    The nb_eig smallest of the Laplacian spectrum are computed using the
-    shift-invert method of eighsh as LAPACK library is far more efficient at
-    finding the largest eigenvalues of a matrix
-    (see https://docs.scipy.org/doc/scipy/tutorial/arpack.html) for complete
-    explanations
+    eig_val : ndarray, shape (nb_eig,)
+        Eigenvalues in ascending order.
+    eig_vec : ndarray, shape (n_vertices, nb_eig)
+        Corresponding eigenvectors.
+    lap_b : scipy.sparse.csr_matrix
+        FEM mass matrix (returned for use in :func:`spectrum`).
     """
     lap, lap_b = sdg.compute_mesh_laplacian(mesh, lap_type='fem')
     eig_val, eig_vec = eigsh(lap.tocsr(), nb_eig, M=lap_b.tocsr(),
@@ -69,123 +66,136 @@ def eigenpairs(mesh, nb_eig):
 
 
 def spectrum(f2analyse, mass_matrix, eig_vec, eig_val):
-    """Compute the (grouped) spectrum of a scalar function  in a functional
-    basis
+    """Decompose a scalar function into the Laplacian spectral basis and group
+    the resulting power into frequency bands.
 
-    The functional basis is derived from the eigenvectors of a laplace
-    beltrami operator defined on the mesh. The spectrum function:
-        1. Compute the full discrete spectrum of the scalar function by
-        computing a scalar product between this function and the eigenvectors
-        corrected by the mass matrix associated with the mesh
-        2. Compute the number of bands based on eigen values
-        3. Defined the extents of the different bands
-        4. Compute the power associated with each defined spectral band
+    Steps:
+
+    1. Compute Fourier coefficients via the mass-matrix-corrected
+     inner product.
+    2. Determine the number of bands *nlevels* from the eigenvalue range.
+    3. Define band extents in eigenvalue space (geometric progression).
+    4. Sum squared coefficients within each band to get band power.
 
     Parameters
     ----------
-    f2analyse : Array of floats
-        function to analyze (mean curvature).
-    mass_matrix : Array of floats
-        Used in the discretization of the eigenvalue problem.
-    eig_vec : Array of floats
-        Eigenvectors.
-    eig_val : Array of floats
-        Eigenvalues.
+    f2analyse : ndarray, shape (n_vertices,)
+        Scalar function to analyse (e.g. filtered mean curvature).
+    mass_matrix : scipy.sparse matrix
+        FEM mass matrix returned by :func:`eigenpairs`.
+    eig_vec : ndarray, shape (n_vertices, nb_eig)
+        Eigenvectors returned by :func:`eigenpairs`.
+    eig_val : ndarray, shape (nb_eig,)
+        Eigenvalues returned by :func:`eigenpairs`.
+
     Returns
     -------
-    grouped_spectrum : Array of floats
-        power in each spectral band.
-    group_indices : Array of ints
-        Indices of spectral bands.
-    coefficients : Array of floats
-        Fourier coefficients of the input function f2analyse.
+    grouped_spectrum : ndarray, shape (nlevels,)
+        Power in each spectral band.
+    group_indices : ndarray of int, shape (nlevels, 2)
+        ``[start, end]`` eigenvector indices (inclusive) for each band.
+    coefficients : ndarray, shape (nb_eig,)
+        Fourier coefficients of *f2analyse*.
     nlevels : int
-        Number of spectral bands into which the raw power
-        spectrum will be compacted.
-    """
+        Number of spectral bands.
 
-    coefficients = f2analyse.dot(mass_matrix.transpose().dot(eig_vec))
-    nlevels = int(0.5 * np.log(eig_val[-1]
-                               / eig_val[1]) / np.log(2)) + 2  # nlevels = 7
-    grouped_spectrum = np.zeros((nlevels, 1))
-    # projection coef of the neurofunctional signal on the principal
-    # eigenpair (brain shape)
-    grouped_spectrum[0] = coefficients[0]**2
+    Raises
+    ------
+    ValueError
+        If ``eig_val[1]`` is so small that the log-ratio would produce an
+        unreasonably large number of bands.
+    """
+    coefficients = f2analyse.dot(mass_matrix.T.dot(eig_vec))
+
+    if eig_val[1] <= 0:
+        raise ValueError(
+            f"eig_val[1] = {eig_val[1]:.2e} ≤ 0; cannot compute log-ratio "
+            "for band boundaries.  The mesh may be disconnected or the "
+            "Laplacian ill-conditioned."
+        )
+    raw_nlevels = int(0.5 * np.log(eig_val[-1] / eig_val[1]) / np.log(2)) + 2
+    nlevels = min(raw_nlevels, _MAX_NLEVELS)
+
+    grouped_spectrum = np.zeros(nlevels)
     group_indices = np.zeros((nlevels, 2), dtype=int)
+
+    # Band 0: projection onto the first (shape) eigenvector
+    grouped_spectrum[0] = coefficients[0] ** 2
     group_indices[0, :] = [0, 0]
 
     for k in range(nlevels - 2):
-        indice = np.where(eig_val >= eig_val[1] * 2 ** (2 * (k)))
-        group_indices[k + 1, 0] = indice[0][0]
-        indice = np.where(eig_val <= eig_val[1] * 2 ** (2 * (k + 1)))
-        group_indices[k + 1, 1] = indice[0][-1]
-        grouped_spectrum[k + 1] = \
-            np.sum(coefficients[
-                   group_indices[k + 1, 0]:group_indices[k + 1, 1] + 1]**2)
+        idx_low = np.where(eig_val >= eig_val[1] * 2 ** (2 * k))[0]
+        group_indices[k + 1, 0] = idx_low[0]
+        idx_high = np.where(eig_val <= eig_val[1] * 2 ** (2 * (k + 1)))[0]
+        group_indices[k + 1, 1] = idx_high[-1]
+        sl = slice(group_indices[k + 1, 0], group_indices[k + 1, 1] + 1)
+        grouped_spectrum[k + 1] = np.sum(coefficients[sl] ** 2)
 
+    # Last band: everything after the second-to-last band
     group_indices[-1, 0] = group_indices[-2, 1] + 1
     group_indices[-1, 1] = eig_val.size - 1
-    grouped_spectrum[-1] = \
-        np.sum(coefficients[
-               group_indices[-1, 0]:group_indices[-1, 1]]**2)
+    # Include the last index (use + 1 to close the slice)
+    sl_last = slice(group_indices[-1, 0], group_indices[-1, 1] + 1)
+    grouped_spectrum[-1] = np.sum(coefficients[sl_last] ** 2)
 
-    return grouped_spectrum.squeeze(), group_indices, coefficients, nlevels
+    return grouped_spectrum, group_indices, coefficients, nlevels
 
 
-def local_dominance_map(
-        coefficients, f2analyse, nlevels, group_indices, eig_vec):
-    """
+def local_dominance_map(coefficients, f2analyse, nlevels, group_indices,
+                        eig_vec):
+    """Compute the locally dominant spectral band at every vertex.
+
+    For each vertex, the band that contributes the most to the local
+    reconstruction of *f2analyse* is identified — separately for sulci
+    (``f2analyse <= 0``) and gyri (``f2analyse > 0``).
+
     Parameters
     ----------
-    coefficients : Array of floats
-        Fourier coefficients of the input function f2analyse
-    f2analyse : Array of floats
-        Scalar function to analyze (e.g. mean curvature)
-    nlevels : Array of ints
-        number of spectral bands
-    group_indices : Array of ints
-        indices of spectral bands
-    eig_vec : Array of floats
-        eigenvectors (reversed order for computation and memory reasons)
+    coefficients : ndarray, shape (nb_eig,)
+        Fourier coefficients from :func:`spectrum`.
+    f2analyse : ndarray, shape (n_vertices,)
+        Scalar function (e.g. mean curvature).
+    nlevels : int
+        Number of spectral bands (from :func:`spectrum`).
+    group_indices : ndarray of int, shape (nlevels, 2)
+        Band index extents from :func:`spectrum`.
+    eig_vec : ndarray, shape (n_vertices, nb_eig)
+        Eigenvectors from :func:`eigenpairs`.  **Not modified in place.**
 
     Returns
     -------
-    loc_dom_band : Array of floats
-        texture with the band contributing the most to f2analyse
-    frecomposed : Array of floats
-        recomposition of f2analyse in each frequency band
+    loc_dom_band : ndarray, shape (n_vertices,)
+        Locally dominant band index.  Positive values → gyri, negative → sulci.
+    frecomposed : ndarray of float, shape (n_vertices, nlevels - 1)
+        Per-band reconstruction of *f2analyse*.
     """
-    N = np.size(coefficients)
+    N = eig_vec.shape[1]
+    # Flip eigenvectors for the reverse-order indexing below; use a copy so
+    # the caller's array is never modified.
+    eig_vec_flipped = np.flip(eig_vec, axis=1).copy()
 
-    frecomposed = np.zeros((len(f2analyse), nlevels - 1), dtype='object')
-    eig_vec = np.flip(eig_vec, 1)
+    frecomposed = np.zeros((len(f2analyse), nlevels - 1), dtype=float)
 
-    # band by band recomposition
     for i in range(nlevels - 1):
-        # levels_ii: number of frequency band wihin the compact Band i
-        levels_i = np.arange(
-            group_indices[i + 1, 0], group_indices[i + 1, 1] + 1)
-        # np.array((number of vertices, number of levels_ii))
-        f_ii = np.dot(eig_vec[:, N - levels_i - 1], coefficients[levels_i].T)
+        levels_i = np.arange(group_indices[i + 1, 0],
+                             group_indices[i + 1, 1] + 1)
+        col_indices = N - levels_i - 1
+        f_ii = np.dot(eig_vec_flipped[:, col_indices], coefficients[levels_i])
         frecomposed[:, i] = f_ii
 
-    # locally dominant band
-    loc_dom_band = np.zeros((f2analyse.shape))
+    loc_dom_band = np.zeros(f2analyse.shape, dtype=float)
 
-    diff_recomposed = frecomposed[:, 0]
+    # Cumulative band-by-band contribution
     diff_recomposed = np.concatenate(
-        (np.expand_dims(
-            diff_recomposed, axis=1), np.diff(
-            frecomposed, axis=1)), axis=1)
+        [frecomposed[:, :1], np.diff(frecomposed, axis=1)], axis=1
+    )
 
-    # sulci
-    idx = np.argmin(diff_recomposed, axis=1)
-    idx = idx + 1
-    loc_dom_band[f2analyse <= 0] = idx[f2analyse <= 0] * (-1)
+    # Sulci: negative mean curvature → band with minimum contribution
+    idx_sulci = np.argmin(diff_recomposed, axis=1) + 1
+    loc_dom_band[f2analyse <= 0] = -idx_sulci[f2analyse <= 0]
 
-    # gyri
-    idx = np.argmax(diff_recomposed, axis=1)
-    idx = idx + 1
-    loc_dom_band[f2analyse > 0] = idx[f2analyse > 0]
+    # Gyri: positive mean curvature → band with maximum contribution
+    idx_gyri = np.argmax(diff_recomposed, axis=1) + 1
+    loc_dom_band[f2analyse > 0] = idx_gyri[f2analyse > 0]
 
     return loc_dom_band, frecomposed

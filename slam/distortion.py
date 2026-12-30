@@ -1,4 +1,3 @@
-import numpy as np
 
 
 def _check_compatible(mesh1, mesh2, check_edges=False):

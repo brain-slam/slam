@@ -334,5 +334,98 @@ class TestSurfaceProfiling(unittest.TestCase):
         self.assertTrue(np.all(lines_indices < len(intersect_points)))
 
 
+class TestVert2PolyIndicesVectorised(unittest.TestCase):
+    """Fix 2 – vert2poly_indices: vectorised isin implementation."""
+
+    def setUp(self):
+        self.mesh = make_sphere(subdivisions=1)
+        self.poly = self.mesh.faces
+
+    def test_includes_correct_faces(self):
+        """Every returned face must contain at least one of the query vertices."""
+        v_array = np.array([0, 1])
+        result = vert2poly_indices(v_array, self.poly)
+        for fi in result:
+            self.assertTrue(any(v in v_array for v in self.poly[fi]))
+
+    def test_no_missed_faces(self):
+        """No face that contains a query vertex should be absent from result."""
+        v_array = np.array([0, 1])
+        result = set(vert2poly_indices(v_array, self.poly))
+        for fi, face in enumerate(self.poly):
+            if any(v in v_array for v in face):
+                self.assertIn(fi, result)
+
+    def test_empty_vertex_array(self):
+        result = vert2poly_indices(np.array([], dtype=int), self.poly)
+        self.assertEqual(len(result), 0)
+
+    def test_all_vertices_returns_all_faces(self):
+        """Querying all vertices must return all face indices."""
+        v_array = np.arange(self.mesh.vertices.shape[0])
+        result = vert2poly_indices(v_array, self.poly)
+        np.testing.assert_array_equal(
+            np.sort(result), np.arange(self.mesh.faces.shape[0]))
+
+
+class TestBarycentricParaValidation(unittest.TestCase):
+    """Fix 1 – compute_profile_barycentric_para raises ValueError, not Exception."""
+
+    def test_raises_value_error_on_wrong_shape(self):
+        mesh = make_sphere(subdivisions=1)
+        bad_input = np.zeros((2, 3, 4))   # 3 dims, not 5
+        triangle_id = np.zeros((2, 3, 4), dtype=int)
+        with self.assertRaises(ValueError):
+            compute_profile_barycentric_para(bad_input, mesh, triangle_id)
+
+    def test_error_message_contains_shape(self):
+        mesh = make_sphere(subdivisions=1)
+        bad_input = np.zeros((2, 3))
+        triangle_id = np.zeros((2, 3), dtype=int)
+        try:
+            compute_profile_barycentric_para(bad_input, mesh, triangle_id)
+        except ValueError as e:
+            self.assertIn("shape", str(e).lower())
+
+
+class TestComputeProfilesSamplingPointsEdgeCases(unittest.TestCase):
+    """Fix 5 – near-zero segment does not cause alpha explosion."""
+
+    def test_zero_points_returns_zeros(self):
+        result = compute_profiles_sampling_points(
+            np.array([]), origin=np.zeros(3), max_samples=3, r_step=0.1)
+        self.assertEqual(len(result), 3)
+        for pt in result:
+            np.testing.assert_array_equal(pt, np.zeros(3))
+
+    def test_near_zero_segment_no_explosion(self):
+        """Two coincident points must not cause infinite alpha."""
+        points = np.array([[1e-18, 0, 0], [1e-18, 0, 0], [1.0, 0, 0]])
+        origin = np.array([0.0, 0.0, 0.0])
+        result = compute_profiles_sampling_points(
+            points, origin, max_samples=3, r_step=0.3)
+        for pt in result:
+            self.assertTrue(np.all(np.isfinite(pt)),
+                            f"Non-finite point: {pt}")
+
+
+class TestRadialSortProperties(unittest.TestCase):
+
+    def test_returns_all_points(self):
+        pts = np.random.default_rng(0).standard_normal((10, 3))
+        origin = np.zeros(3)
+        normal = np.array([0, 0, 1.0])
+        ordered, idx = radial_sort(pts, origin, normal)
+        self.assertEqual(ordered.shape, pts.shape)
+        self.assertEqual(idx.shape, (10,))
+
+    def test_indices_are_permutation(self):
+        pts = np.arange(12, dtype=float).reshape(4, 3)
+        origin = np.zeros(3)
+        normal = np.array([0, 0, 1.0])
+        _, idx = radial_sort(pts, origin, normal)
+        np.testing.assert_array_equal(np.sort(idx), np.arange(4))
+
+
 if __name__ == "__main__":
     unittest.main()

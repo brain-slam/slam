@@ -1,7 +1,24 @@
+"""
+Surface-to-surface and surface-to-plane mappings.
+
+Functions
+---------
+spherical_mapping         : map a topologically spherical mesh
+onto the unit sphere
+disk_conformal_mapping    : conformally map a disk-topology mesh
+onto a planar disk
+moebius_transformation    : Möbius (fractional-linear) transformation
+ of a planar mesh
+stereo_projection         : stereographic projection from sphere to plane
+inverse_stereo_projection : inverse stereographic projection
+ from plane to sphere
+"""
+
+import warnings
+
 import numpy as np
 import trimesh
 from scipy.sparse.linalg import lgmres
-
 
 import slam.differential_geometry as sdg
 import slam.distortion as sdst
@@ -10,6 +27,26 @@ import slam.topology as stop
 
 # error tolerance for the lgmres solver
 SOLVER_TOL = 1e-6
+
+#: Valid mapping types accepted by :func:`spherical_mapping`
+_VALID_MAPPING_TYPES = frozenset(
+    {"laplacian_eigenvectors", "conformal", "authalic", "combined"}
+)
+
+
+def _normalise_rows(v):
+    """Normalise the rows of *v* to unit length.
+
+    Parameters
+    ----------
+    v : ndarray, shape (n, k)
+
+    Returns
+    -------
+    ndarray, shape (n, k)
+    """
+    norms = np.linalg.norm(v, axis=1, keepdims=True)
+    return v / norms
 
 
 def spherical_mapping(
@@ -20,73 +57,74 @@ def spherical_mapping(
     authalic_w=1,
     conformal_w=1,
 ):
-    """Estimate a mapping between a 3d watertight triangular mesh and a sphere
+    """Estimate a mapping between a 3-D watertight
+    triangular mesh and a sphere.
 
-    The sphere is first derived from the 3 first eigen vectors of the input
-    triangular mesh. Then several mappings are estimated:
+    The initial sphere is derived from the first three Laplacian eigenvectors
+    of the input mesh.  Optionally a gradient-descent refinement step is
+    applied to minimise an energy combining conformal and/or authalic terms.
 
-    - Laplacian eigenvectors (see [1]_ for details)
-
-    - Conformal mapping (see [2]_ for details)
-
-    - Authalic mapping (see [3]_ and [4]_ for details)
-
-    - Combined mapping (see [3]_ and [4]_ for details)
-
-    Parameters:
+    Parameters
     ----------
-    mesh: Trimesh object
-     Input topologically spherical triangular mesh to be mapped onto a sphere
+    mesh : trimesh.Trimesh
+        Input topologically-spherical triangular mesh.
+    mapping_type : str
+        Mapping method.  One of:
 
-    mapping_type: string
-        mapping method, possible options are:
-        'laplacian_eigenvectors', 'conformal','authalic' or 'combined'
+        * ``'laplacian_eigenvectors'`` – initial sphere from eigenvectors only
+          (no refinement).
+        * ``'conformal'`` – refine with conformal (cotangent) energy.
+        * ``'authalic'`` – refine with authalic energy.
+        * ``'combined'`` – refine with a weighted sum of conformal and authalic
+          energies.
 
-    dt: Float
-        discretization step
+    dt : float
+        Gradient-descent step size.
+    nb_it : int
+        Number of gradient-descent iterations.
+    authalic_w : float
+        Weight of the authalic term for ``mapping_type='combined'``.
+    conformal_w : float
+        Weight of the conformal term for ``mapping_type='combined'``.
 
-    nb_it: Int
-        number of iterations
+    Returns
+    -------
+    sphere : trimesh.Trimesh
+        Spherical representation of *mesh* (same face/vertex indexing).
+    evol : list of [float, float, float]
+        Distortion history sampled every 10 iterations
+        (angle, area, edge-length total absolute differences).
+        **Only returned when** ``mapping_type != 'laplacian_eigenvectors'``.
+        For ``'laplacian_eigenvectors'`` only the mesh is returned.
 
-    authalic_w: Float
-        weight of the authalic constraint for the 'combined' method
+    Raises
+    ------
+    ValueError
+        If *mapping_type* is not one of the valid options.
 
-    conformal_w: Float
-        weight of the conformal constraint for the 'combined' method
-
-    Returns:
-    --------
-    Trimesh.Mesh
-        Spherical representation of the input mesh, having the same
-        adjacency (faces, edges, vertex indexing) as the input mesh.
-
-    References:
+    References
     ----------
-    .. 1_ J. Lefèvre and G. Auzias, "Spherical Parameterization for
-    Genus Zero Surfaces Using Laplace-Beltrami Eigenfunctions,"
-    in 2nd Conference on Geometric Science of Information, GSI, 2015,
-    121–29, https://doi.org/10.1007/978-3-319-25040-3_14.
-
-    .. 2_ Desbrun, M., Meyer, M., & Alliez, P., "Intrinsic parameterizations
-    of surface meshes", Computer Graphics Forum, 21(3), 2002,
-    209–218. https://doi.org/10.1111/1467-8659.00580
-
-    .. 3_ Rachel a Yotter, Paul M. Thompson, and Christian Gaser,
-    “Algorithms to Improve the Reparameterization of Spherical Mappings
-    of Brain Surface Meshes.,” Journal of Neuroimaging 21,
-    no. 2 (April 2011): e134-47,
-    https://doi.org/10.1111/j.1552-6569.2010.00484.x.
-
-    .. 4_ Ilja Friedel, Peter Schröder, and Mathieu Desbrun,
-    “Unconstrained Spherical Parameterization”,
-    Journal of Graphics, GPU, and Game Tools 12, no. 1 (2007): 17–26.
+    .. [1] J. Lefèvre and G. Auzias, "Spherical Parameterization for Genus
+       Zero Surfaces Using Laplace-Beltrami Eigenfunctions," GSI 2015,
+       https://doi.org/10.1007/978-3-319-25040-3_14.
+    .. [2] M. Desbrun, M. Meyer, and P. Alliez, "Intrinsic parameterizations
+       of surface meshes," Computer Graphics Forum 21(3), 2002,
+       https://doi.org/10.1111/1467-8659.00580.
+    .. [3] R. A. Yotter et al., "Algorithms to Improve the Reparameterization
+       of Spherical Mappings of Brain Surface Meshes," J. Neuroimaging 21(2),
+       2011, https://doi.org/10.1111/j.1552-6569.2010.00484.x.
+    .. [4] I. Friedel, P. Schröder, and M. Desbrun, "Unconstrained Spherical
+       Parameterization," J. Graphics GPU Game Tools 12(1), 2007.
     """
+    if mapping_type not in _VALID_MAPPING_TYPES:
+        raise ValueError(
+            f"Unknown mapping_type {mapping_type!r}. "
+            f"Must be one of {sorted(_VALID_MAPPING_TYPES)}."
+        )
 
-    # create a sphere from topologically spherical mesh using first three
-    # eigenvectors (empirically works)
+    # Initial sphere from first 3 Laplacian eigenvectors
     sph_vert = sdg.mesh_laplacian_eigenvectors(mesh, nb_vectors=3)
-    norm_sph_vert = np.sqrt(np.sum(sph_vert * sph_vert, 1))
-    sphere_vertices = sph_vert / np.tile(norm_sph_vert, (3, 1)).T
+    sphere_vertices = _normalise_rows(sph_vert)
 
     if mapping_type == "laplacian_eigenvectors":
         return trimesh.Trimesh(
@@ -96,23 +134,21 @@ def spherical_mapping(
             process=False,
         )
 
+    # Build Laplacian for refinement
     if mapping_type == "conformal":
-        L, B = sdg.compute_mesh_laplacian(mesh, lap_type="conformal")
-
-    if mapping_type == "authalic":
-        L, B = sdg.compute_mesh_laplacian(mesh, lap_type="authalic")
-
-    if mapping_type == "combined":
-        Lconf, Bconf = sdg.compute_mesh_laplacian(mesh, lap_type="conformal")
-        Laut, Baut = sdg.compute_mesh_laplacian(mesh, lap_type="authalic")
+        L, _ = sdg.compute_mesh_laplacian(mesh, lap_type="conformal")
+    elif mapping_type == "authalic":
+        L, _ = sdg.compute_mesh_laplacian(mesh, lap_type="authalic")
+    else:  # combined
+        Lconf, _ = sdg.compute_mesh_laplacian(mesh, lap_type="conformal")
+        Laut, _ = sdg.compute_mesh_laplacian(mesh, lap_type="authalic")
         L = conformal_w * Lconf + authalic_w * Laut
 
-    # refine the spherical mapping by minimizing the energy
-    evol = list()
+    # Gradient-descent refinement
+    evol = []
     for it in range(nb_it):
         sphere_vertices = sphere_vertices - dt * L.dot(sphere_vertices)
-        norm_sph_vert = np.sqrt(np.sum(sphere_vertices * sphere_vertices, 1))
-        sphere_vertices = sphere_vertices / np.tile(norm_sph_vert, (3, 1)).T
+        sphere_vertices = _normalise_rows(sphere_vertices)
         if it % 10 == 0:
             sph = trimesh.Trimesh(
                 faces=mesh.faces, vertices=sphere_vertices, process=False
@@ -120,13 +156,11 @@ def spherical_mapping(
             angle_diff = sdst.angle_difference(sph, mesh)
             area_diff = sdst.area_difference(sph, mesh)
             edge_diff = sdst.edge_length_difference(sph, mesh)
-            evol.append(
-                [
-                    np.sum(np.abs(angle_diff.flatten())),
-                    np.sum(np.abs(area_diff.flatten())),
-                    np.sum(np.abs(edge_diff.flatten())),
-                ]
-            )
+            evol.append([
+                np.sum(np.abs(angle_diff.flatten())),
+                np.sum(np.abs(area_diff.flatten())),
+                np.sum(np.abs(edge_diff.flatten())),
+            ])
 
     return (
         trimesh.Trimesh(
@@ -142,38 +176,53 @@ def spherical_mapping(
 def disk_conformal_mapping(
     mesh, lap_type="conformal", boundary=None, boundary_coords=None
 ):
-    """
-    Computes comformal mapping of a mesh to a disk, see the following
-    references:
-    Ulrich Pinkall and Konrad Polthier, “Computing Discrete Minimal
-    Surfaces and Their Conjugates,” Experimental Mathematics, 1993, 1–33.
-    and
-    Mathieu Desbrun, Mark Meyer, and Pierre Alliez, “Intrinsic
-    Parameterizations of Surface Meshes,” Computer Graphics Forum 21,
-    no. 3 (2002): 209–18,
+    """Conformally map a disk-topology mesh onto a planar disk.
+
+    Solves the Laplace equation with Dirichlet boundary conditions: boundary
+    vertices are pinned to a circle, interior vertices are determined by the
+    discrete harmonic map.
+
+    References
+    ----------
+    U. Pinkall and K. Polthier, "Computing Discrete Minimal Surfaces and Their
+    Conjugates," Experimental Mathematics, 1993.
+
+    M. Desbrun, M. Meyer, and P. Alliez, "Intrinsic Parameterizations of
+    Surface Meshes," Computer Graphics Forum 21(3), 2002,
     https://doi.org/10.1111/1467-8659.00580.
-    :param mesh: a trimesh object
-    :param lap_type: type of mesh Laplacian to be used,
-    see the function differential_geometry/compute_mesh_weights for more
-    informations
-    :param boundary: boundary of the mesh, resulting from the function
-    topology/mesh_boundary
-    :param boundary_coords: coordindates of the boundary vertices on the
-    output disk, if None then uniform sampling
-    :return: a trimesh object, planar disk representation of the input mesh
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+        Input mesh with disk topology.
+    lap_type : str
+        Type of Laplacian
+        (see :func:`~slam.differential_geometry.compute_mesh_weights`).
+    boundary : array-like or None
+        Indices of boundary vertices.  If None, computed automatically.
+    boundary_coords : ndarray, shape (2, p) or None
+        (x, y) coordinates for the boundary vertices on the unit circle.
+        If None, boundary vertices are uniformly distributed on the circle.
+
+    Returns
+    -------
+    trimesh.Trimesh
+        Planar disk representation of *mesh* (z = 0).
     """
     if boundary is None:
         boundary_t = stop.mesh_boundary(mesh)
         boundary = boundary_t[0]
     boundary = np.array(boundary)
+
     if boundary_coords is None:
         p = boundary.size
         t = np.arange(0, 2 * np.pi, (2 * np.pi / p))
         boundary_coords = np.array([np.cos(t), np.sin(t)])
-    L, LB = sdg.compute_mesh_laplacian(mesh, lap_type=lap_type)
-    Nv = len(mesh.vertices)  # np.array(mesh.vertex()).shape[0]
-    print("Boundary Size:", boundary.shape)
-    print("Laplacian Size:", L.shape)
+
+    L, _ = sdg.compute_mesh_laplacian(mesh, lap_type=lap_type)
+    Nv = mesh.vertices.shape[0]
+
+    # Pin boundary rows to identity
     for i in boundary:
         L[i, :] = 0
         L[i, i] = 1
@@ -184,10 +233,18 @@ def disk_conformal_mapping(
     Rx[boundary] = boundary_coords[0, :]
     Ry[boundary] = boundary_coords[1, :]
 
-    x, info = lgmres(L, Rx, rtol=SOLVER_TOL)
-    y, info = lgmres(L, Ry, rtol=SOLVER_TOL)
-    z = np.zeros(Nv)
+    x, info_x = lgmres(L, Rx, rtol=SOLVER_TOL)
+    y, info_y = lgmres(L, Ry, rtol=SOLVER_TOL)
 
+    if info_x != 0 or info_y != 0:
+        warnings.warn(
+            f"disk_conformal_mapping: lgmres solver did not converge "
+            f"(info_x={info_x}, info_y={info_y}). "
+            "Result may be inaccurate.",
+            RuntimeWarning, stacklevel=2,
+        )
+
+    z = np.zeros(Nv)
     return trimesh.Trimesh(
         faces=mesh.faces,
         vertices=np.array([x, y, z]).T,
@@ -197,57 +254,85 @@ def disk_conformal_mapping(
 
 
 def moebius_transformation(a, b, c, d, plane_mesh):
-    """
-    see https://en.wikipedia.org/wiki/M%C3%B6bius_transformation
-    :param a:Complex
-    :param b:Complex
-    :param c:Complex
-    :param d:Complex
-    :param plane_mesh: trimesh mesh
-    :return:
-    """
-    array_complex = plane_mesh.vertices[:,
-                                        0] + 1.0j * plane_mesh.vertices[:, 1]
-    numerator = (a * array_complex) + b
-    denominator = (c * array_complex) + d
+    """Apply a Möbius (fractional-linear) transformation to a planar mesh.
 
-    transformed_complex_plane = numerator / denominator
-    transformed_vertices = np.array(
-        [
-            transformed_complex_plane.real,
-            transformed_complex_plane.imag,
-            plane_mesh.vertices[:, 2],
-        ]
-    ).T.copy()
-    transformed_plane_mesh = trimesh.Trimesh(
+    The transformation is ``f(z) = (a z + b) / (c z + d)`` where z = x + iy.
+
+    See https://en.wikipedia.org/wiki/M%C3%B6bius_transformation
+
+    Parameters
+    ----------
+    a, b, c, d : complex
+        Coefficients of the Möbius transformation.
+        Must satisfy ``ad - bc ≠ 0``.
+    plane_mesh : trimesh.Trimesh
+        Planar mesh (z coordinate is preserved unchanged).
+
+    Returns
+    -------
+    trimesh.Trimesh
+        Transformed planar mesh.
+    """
+    z = plane_mesh.vertices[:, 0] + 1j * plane_mesh.vertices[:, 1]
+    w = (a * z + b) / (c * z + d)
+    transformed_vertices = np.column_stack([
+        w.real, w.imag, plane_mesh.vertices[:, 2]
+    ]).copy()
+    return trimesh.Trimesh(
         vertices=transformed_vertices,
         faces=plane_mesh.faces.copy(),
-        process=False
+        process=False,
     )
-    return transformed_plane_mesh
 
 
 def stereo_projection(sphere_mesh, h=None, invert=True):
+    """Stereographic projection from the unit sphere onto a horizontal plane.
+
+    Projects from the north pole (0, 0, 1) onto the plane at height *h*.
+    Division by ``1 - z`` is undefined at the north pole (z = 1); a
+    RuntimeWarning is emitted and those vertices are set to NaN.
+
+    Parameters
+    ----------
+    sphere_mesh : trimesh.Trimesh
+        Spherical mesh (unit sphere, centre = 0, radius = 1).
+    h : float or None
+        Height (z-coordinate) of the projection plane.  Default is ``-1``.
+    invert : bool
+        If True, invert the face orientation of the output mesh (so that it
+        faces upward, consistent with the sphere orientation convention).
+
+    Returns
+    -------
+    trimesh.Trimesh
+        Planar mesh with z = h.
     """
-    Computes the stereographic projection from the unit sphere (center = 0,
-    radius = 1) onto the horizontal plane which 3rd coordinate is h of the
-    vertices given
-    :param sphere_mesh: trimesh spherical mesh to be projected onto the plane
-    :param h: 3rd coordinate of the projection plane
-    :param invert: Boolean value to invert output mesh faces orientation
-    upwards
-    :return: trimesh planar mesh, 3rd coordinate is equal to h
-    """
-    vertices = sphere_mesh.vertices.copy()
     if h is None:
-        h = -1
-    for ind, vert in enumerate(vertices):
-        vertices[ind, 0] = (-h + 1) * vert[0] / (1 - vert[2])
-        vertices[ind, 1] = (-h + 1) * vert[1] / (1 - vert[2])
-        vertices[ind, 2] = h
+        h = -1.0
+
+    verts = sphere_mesh.vertices.copy()
+    z = verts[:, 2]
+    denom = 1.0 - z
+
+    # Guard against north-pole singularity
+    north_pole = np.abs(denom) < np.finfo(float).eps * 10
+    if np.any(north_pole):
+        warnings.warn(
+            f"stereo_projection: {north_pole.sum()} vertex/vertices at the "
+            "north pole (z≈1); projected coordinates set to NaN.",
+            RuntimeWarning, stacklevel=2,
+        )
+        denom = np.where(north_pole, np.nan, denom)
+
+    scale = (-h + 1.0) / denom
+    new_verts = np.column_stack([
+        verts[:, 0] * scale,
+        verts[:, 1] * scale,
+        np.full(len(verts), h),
+    ])
 
     plane_mesh = trimesh.Trimesh(
-        vertices=vertices, faces=sphere_mesh.faces.copy(), process=False
+        vertices=new_verts, faces=sphere_mesh.faces.copy(), process=False
     )
     if invert:
         plane_mesh.invert()
@@ -255,29 +340,41 @@ def stereo_projection(sphere_mesh, h=None, invert=True):
 
 
 def inverse_stereo_projection(plane_mesh, h=None, invert=True):
-    """
-    Computes the inverse stereograhic projection from an horizontal plane onto
-    the unit sphere (center = 0, radius = 1)
-    :param plane_mesh: trimesh planar mesh to be inverse projected onto the
-    sphere
-    :param h: 3rd coordinate of the projection plane
-    :param invert: Boolean value to invert input mesh faces orientation upwards
-    to be consistent with stereo_projection
-    :return: trimesh unit sphere from inverse projected plane_mesh
+    """Inverse stereographic projection from a horizontal plane onto the unit
+    sphere.
+
+    Parameters
+    ----------
+    plane_mesh : trimesh.Trimesh
+        Planar mesh.
+    h : float or None
+        Height (z-coordinate) of the input plane.  If None, taken from the
+        z-coordinate of the first vertex.
+    invert : bool
+        If True, invert the face orientation of the input mesh before
+        projecting (consistent with :func:`stereo_projection`).
+
+    Returns
+    -------
+    trimesh.Trimesh
+        Unit-sphere mesh.
     """
     if invert:
         plane_mesh.invert()
-    vertices = plane_mesh.vertices.copy()
+
+    verts = plane_mesh.vertices.copy()
     if h is None:
-        h = vertices[0, 2]
-    for ind, vert in enumerate(vertices):
-        denom = (1 - h) ** 2 + vert[0] ** 2 + vert[1] ** 2
-        vertices[ind, 2] = (-((1 - h) ** 2) + vert[0]
-                            ** 2 + vert[1] ** 2) / denom
-        vertices[ind, 1] = 2 * (1 - h) * vert[1] / denom
-        vertices[ind, 0] = 2 * (1 - h) * vert[0] / denom
+        h = verts[0, 2]
+
+    x, y = verts[:, 0], verts[:, 1]
+    denom = (1.0 - h) ** 2 + x ** 2 + y ** 2
+    new_x = 2.0 * (1.0 - h) * x / denom
+    new_y = 2.0 * (1.0 - h) * y / denom
+    new_z = (-((1.0 - h) ** 2) + x ** 2 + y ** 2) / denom
 
     sphere_mesh = trimesh.Trimesh(
-        vertices=vertices, faces=plane_mesh.faces.copy(), process=False
+        vertices=np.column_stack([new_x, new_y, new_z]),
+        faces=plane_mesh.faces.copy(),
+        process=False,
     )
     return sphere_mesh

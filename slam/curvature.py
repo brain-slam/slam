@@ -582,4 +582,3 @@ def decompose_curvature(in_curv):
 def curvedness_shapeIndex(mesh):
     curv = curvatures_and_derivatives(mesh)[0]
     return decompose_curvature(curv)
-

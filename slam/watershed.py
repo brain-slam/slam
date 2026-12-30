@@ -172,10 +172,10 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
 
     print('Computing watershed by flooding...')
     print('Thresholds provided:')
-    print('-Distance between 2 pits:',
-          thresh_dist_perc, '% <=>', thresh_dist, 'mm')
-    print('-Ridge height:', thresh_ridge)
-    print('-Basin area:', thresh_area_perc, '% <=>', thresh_area, 'mm2')
+    print(f"-Distance between 2 pits: {thresh_dist_perc:f} % "
+          f"<=> {thresh_dist:.2f} mm.")
+    print(f"-Ridge height: {thresh_ridge:f}.")
+    print(f"-Basin area: {thresh_area_perc:f} % <=> {thresh_area:.2f} mm².")
 
     # Initialize output tables and dictionaries
     vert_idx = np.arange(n_vertices)  # vertex index
@@ -298,7 +298,7 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
                     # pit(i) is always deeper than pit(j)
                     label_i = min(lab, neighbor_lab)
                     label_j = max(lab, neighbor_lab)
-                    if label_j not in adj_set.get(label_i, set()):  # first meet
+                    if label_j not in adj_set.get(label_i, set()):
 
                         merging = 0
 

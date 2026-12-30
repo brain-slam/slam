@@ -1,72 +1,100 @@
+"""
+Surface profiling for cortical mesh analysis.
+
+Surface profiling computes, for each vertex of a cortical mesh, a set of
+*profiles* — ordered samples taken along geodesic rays that emanate from the
+vertex in multiple directions.  The sampling is done by intersecting a family
+of planes (rotated by *rot_angle* around the vertex normal) with the local
+mesh patch and walking along the resulting lines.
+
+References:
+    Tianqi Song et al., “Ensemble Learning for the Detection of
+    Pli-de-Passages in the Superior Temporal Sulcus,”
+    NeuroImage 265 (January 2023): 119776,
+    https://doi.org/10.1016/j.neuroimage.2022.119776.
+
+    Kaiming Li et al., “Gyral Folding Pattern Analysis via Surface Profiling,”
+    NeuroImage 52, no. 4 (2010): 1202–14,
+    https://doi.org/10.1016/j.neuroimage.2010.04.263.
+
+Main entry points
+-----------------
+cortical_surface_profiling
+    Compute 2-D profile coordinates for every vertex of a mesh.
+surface_profiling_vert
+    Compute 3-D profile points for a single vertex (first round).
+second_round_profiling_vert
+    Like surface_profiling_vert but also returns face indices for barycentric
+    texture interpolation.
+get_texture_value_on_profile
+    Interpolate a texture at all profile sampling points.
+"""
+
 import numpy as np
 from scipy.spatial.distance import cdist
 import trimesh
 import trimesh.intersections
 import trimesh.triangles
+
 import slam.geodesics
 import slam.utils as utils
 
+#: Epsilon for near-zero segment-length checks.
+_EPS = np.finfo(float).eps * 100
+
 
 def cortical_surface_profiling(mesh, rot_angle, r_step, max_samples):
-    """
-    Surface profiling for a given cortical surface.
-    NOTE:
-    This function returns 2D profiling coordinates directly instead of 3D.
-    These 2D points are used to generate the feature Maps.
-    :param mesh: trimesh object
-        The cortical surface mesh.
-    :param rot_angle: float
-        Degree of rotation angle.
-    :param r_step: float
-        Length of sampling steps.
-    :param max_samples:
-        Maximum of samples in one profiles.
-    :return: (N_vertex, N_p, N_s) float
-        Profiles points in their 2D coordinates.
-        (x, y) respectively
-    """
+    """Compute 2-D profile coordinates for every vertex of a cortical mesh.
 
+    For each vertex, a local geodesic neighbourhood is extracted and
+    ``int(360 / rot_angle)`` profiles are sampled by rotating a cutting plane
+    around the vertex normal.  The resulting 3-D points are projected onto a
+    local 2-D coordinate system aligned with the tangent plane.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+        The cortical surface mesh.
+    rot_angle : float
+        Angular step between consecutive profiles (degrees).
+    r_step : float
+        Length of each sampling step along a profile.
+    max_samples : int
+        Maximum number of sampling points per profile.
+
+    Returns
+    -------
+    profile_samples_x : ndarray, shape (N_vertices, N_profiles, N_samples)
+        x-coordinates (tangential) of profile points.
+    profile_samples_y : ndarray, shape (N_vertices, N_profiles, N_samples)
+        y-coordinates (normal) of profile points.
+    """
     vert = mesh.vertices
     poly = mesh.faces.astype(np.int32)
     norm = mesh.vertex_normals
 
-    # compute the geodesic map of cortical surface within the specified radius
-    # NOTE: This needs some time
     area_radius = r_step * max_samples * 2
     area_geodist = slam.geodesics.local_gdist_matrix(mesh, area_radius)
 
-    #
     profile_samples_x = []
     profile_samples_y = []
-    length = len(vert)
 
-    for i in range(length):
-        # for every vertex, do the surface profiling.
+    for i in range(len(vert)):
         vert_i = vert[i]
         vert_norm_i = norm[i]
 
-        # limit the intersection area into the area_radius (on Distmap) from
-        # center
         vert_distmap = area_geodist[i].toarray()[0]
         area_geodist_v = np.where(vert_distmap > 0)[0]
         area_geodist_faces = vert2poly_indices(area_geodist_v, poly)
         intersect_mesh = mesh.submesh(np.array([area_geodist_faces]))[0]
 
-        # randomly select initial direction of rotation R0
         init_rot_dir = np.array([1, 1, 1]) - vert_i
 
-        # get the profile samplings on surface
         sam_prof = surface_profiling_vert(
-            vert_i,
-            vert_norm_i,
-            init_rot_dir,
-            rot_angle,
-            r_step,
-            max_samples,
-            intersect_mesh,
+            vert_i, vert_norm_i, init_rot_dir,
+            rot_angle, r_step, max_samples, intersect_mesh,
         )
 
-        # compute the 2D coordinates (x, y) for all profile points
         sample_x, sample_y = compute_profile_coord_x_y(
             sam_prof, vert[i], norm[i])
 
@@ -79,59 +107,50 @@ def cortical_surface_profiling(mesh, rot_angle, r_step, max_samples):
 def surface_profiling_vert(
     vertex, vert_norm, init_rot_dir, rot_angle, r_step, max_samples, mesh
 ):
-    """
-    Implement the profile sampling process for a given vertex.
-    NOTE:
-    For a given vertex,
-        Number of profiles N_p = 360/theta
-    For each profiles,
-        Number of Sampling points N_s = max_samples
-    :param vertex: (3,) float
-        Target vertex (center vertex)
-    :param vert_norm: (3,) float
-        Vertex normal
-    :param init_rot_dir: (3, )
-        Initial direction of rotation R0
-    :param rot_angle: (3,) float
-        Degree of rotation angle
-    :param r_step: float
-        Length of sampling steps
-    :param max_samples: int
-        Maximum of samples in one profiles
-    :param mesh: trimesh object
-        Intersecting mesh
-    :return: (N_p, N_s, 3) float
-        Profiles points in 3D coordinates.
-    """
+    """Compute 3-D profile sampling points for a single vertex.
 
-    profile_list = []  # record all the samples x and y
+    Parameters
+    ----------
+    vertex : ndarray, shape (3,)
+        Centre vertex.
+    vert_norm : ndarray, shape (3,)
+        Vertex normal.
+    init_rot_dir : ndarray, shape (3,)
+        Initial rotation direction R0 (projected onto the tangent plane).
+    rot_angle : float
+        Angular step between profiles (degrees).
+    r_step : float
+        Sampling step length.
+    max_samples : int
+        Number of sampling points per profile.
+    mesh : trimesh.Trimesh
+        Local mesh patch used for plane–mesh intersections.
+
+    Returns
+    -------
+    ndarray, shape (N_profiles, N_samples, 3)
+        Profile points in 3-D.
+    """
+    profile_list = []
     vertex = np.array(vertex)
 
-    # project the dir_R0 onto the tangent plane
     rot_vec0 = utils.project_vector2tangent_plane(vert_norm, init_rot_dir)[0]
     round_angle = 360
 
     for i in range(int(round_angle / rot_angle)):
-        # set the rotation directions
-        rot_angle_alpha = (i * rot_angle) * 1.0 / 360 * 2 * np.pi
+        rot_angle_alpha = (i * rot_angle) / 360.0 * 2 * np.pi
         rot_mat_alpha = utils.get_rotate_matrix(vert_norm, rot_angle_alpha)
         rot_vec_alpha = np.dot(rot_vec0, rot_mat_alpha)
         p_norm = np.cross(vert_norm, rot_vec_alpha)
 
-        # Get the intersection lines
-        # the lines contains the rotation direction and the reverse one.
         intersect_lines = trimesh.intersections.mesh_plane(
             mesh, p_norm, vertex)
 
-        # Select the points in the direction of rotation vector
         points_i, _, _ = select_points_orientation(
-            intersect_lines, rot_vec_alpha, vertex, vert_norm
-        )
+            intersect_lines, rot_vec_alpha, vertex, vert_norm)
 
-        # Calculate the samples of profiles
         points_profile = compute_profiles_sampling_points(
-            points_i, vertex, max_samples, r_step
-        )
+            points_i, vertex, max_samples, r_step)
 
         profile_list.append(points_profile)
 
@@ -139,88 +158,63 @@ def surface_profiling_vert(
 
 
 def second_round_profiling_vert(
-    vertex,
-    vert_norm,
-    init_rot_dir,
-    rot_angle,
-    r_step,
-    max_samples,
-    mesh,
-    mesh_face_index,
+    vertex, vert_norm, init_rot_dir, rot_angle, r_step, max_samples,
+    mesh, mesh_face_index,
 ):
-    """
-    Implement the profile sampling process to get the feature values of each
-    profiling points.
-    The function name comes from the description of the method in the article。
-    Different from the surface_profiling_vert, the mesh_face_index is
-    obligatory.
-    :param vertex: (3,) float
-        Target vertex (center vertex)
-    :param vert_norm: (3,) float
-        Vertex normal
-    :param init_rot_dir: (3, )
-        Initial direction of rotation R0
-    :param rot_angle: (3,) float
-        Degree of rotation angle
-    :param r_step: float
-        Length of sampling steps
-    :param max_samples: int
-        Maximum of samples in one profiles
-    :param mesh: trimesh object
-        Intersecting mesh
-    :param mesh_face_index:
-        Indices of polygons of mesh.
-        Use to record which polygon the sampling points belongs to.
-    :return:
-        profile_points: (N_p, N_s, 3, 3) float
-            For each profile points contain [p1, p2, sample_points],
-            where p1, p2 are the points used to calculate the sampling points.
-        profile_intersect_faces: ((N_p, N_s,) int
-    """
+    """Profile sampling with face-index tracking for texture interpolation.
 
-    profile_points = []  # record all the profiling points and interpolation
-    # points
-    profile_intersect_faces = []  # record all the faces id that contain the
-    # sample points
+    Like :func:`surface_profiling_vert` but also returns, for each sampling
+    point, the index of the face it belongs to (in the global mesh).
+
+    Parameters
+    ----------
+    vertex : ndarray, shape (3,)
+    vert_norm : ndarray, shape (3,)
+    init_rot_dir : ndarray, shape (3,)
+    rot_angle : float
+    r_step : float
+    max_samples : int
+    mesh : trimesh.Trimesh
+        Local mesh patch.
+    mesh_face_index : ndarray of int
+        Global face indices corresponding to *mesh*'s faces.
+
+    Returns
+    -------
+    profile_points : ndarray, shape (N_profiles, N_samples, 3, 3)
+        For each sample: ``[p1, p2, sample_point]``.
+    profile_intersect_faces : ndarray of int, shape (N_profiles, N_samples)
+        Global face index for each sample point.
+    """
+    profile_points = []
+    profile_intersect_faces = []
     vertex = np.array(vertex)
 
-    # project the dir_R0 onto the tangent plane
     rot_vec0 = utils.project_vector2tangent_plane(vert_norm, init_rot_dir)[0]
     round_angle = 360
 
     for i in range(int(round_angle / rot_angle)):
-        # set the rotation directions
-        rot_angle_alpha = (i * rot_angle) * 1.0 / 360 * 2 * np.pi
-        rot_mat_alpha = slam.utils.get_rotate_matrix(
-            vert_norm, rot_angle_alpha)
+        rot_angle_alpha = (i * rot_angle) / 360.0 * 2 * np.pi
+        rot_mat_alpha = utils.get_rotate_matrix(vert_norm, rot_angle_alpha)
         rot_vec_alpha = np.dot(rot_vec0, rot_mat_alpha)
         p_norm = np.cross(vert_norm, rot_vec_alpha)
 
-        # Get the intersection lines
-        # the lines contains the rotation direction and the reverse one.
         intersect_lines, faces = trimesh.intersections.mesh_plane(
-            mesh, p_norm, vertex, return_faces=True
-        )
+            mesh, p_norm, vertex, return_faces=True)
 
-        # get the global index of faces
         intersect_fm_index = mesh_face_index[faces]
 
-        # Select the points in the direction of rotation vector
         orient_points_i, orient_p_id, ori_lines_id = select_points_orientation(
-            intersect_lines, rot_vec_alpha, vertex, vert_norm
-        )
+            intersect_lines, rot_vec_alpha, vertex, vert_norm)
 
         orient_face_id = intersect_fm_index[ori_lines_id]
 
-        # Calculate the samples of profiles
-        points_interp_profile, cor_faces_index \
-            = compute_profiles_sampling_points(
+        points_interp_profile, cor_faces_index = (
+            compute_profiles_sampling_points(
                 orient_points_i,
                 vertex,
                 max_samples,
-                r_step,
-                orient_face_id
-                )
+                r_step, orient_face_id))
 
         profile_points.append(points_interp_profile)
         profile_intersect_faces.append(cor_faces_index)
@@ -231,69 +225,57 @@ def second_round_profiling_vert(
 def compute_profiles_sampling_points(
     points_intersect, origin, max_samples, r_step, face_id=None
 ):
-    """
-    Calculate the sampling points on each profiles.
-    :param points_intersect: (n, 3) float
-    :param origin: (3,) float
-        origin vertex
-    :param max_samples: int
-        Maximum of samples in one profiles
-    :param r_step: float
-        Length of sampling steps
-    :param face_id: (n,) int
-        Indices of polygons which intersecting points belong to.
-        Default is None, it is only used in the second round profiling.
-    :return:
-        When face_id is None, return
-            sampling points on profiles: (n, 3) float
-        Otherwise,
-            points_interpolate_profile: (n, 3, 3) float
-                contains [p1, p2, sample_points]
-                where p1, p2 are the points used to calculate the sampling
-                points.
-            cor_faces_index: (n,)
-                the corresponding faces of profile points
-    """
+    """Calculate sampling points along a single profile.
 
+    Parameters
+    ----------
+    points_intersect : ndarray, shape (n, 3)
+        Ordered intersection points along the profile ray (from origin).
+    origin : ndarray, shape (3,)
+        Centre vertex.
+    max_samples : int
+        Number of sampling points to generate.
+    r_step : float
+        Spacing between consecutive samples.
+    face_id : ndarray of int or None
+        Global face indices for each intersection point.  When provided,
+        the function also returns the face index for each sample.
+
+    Returns
+    -------
+    When *face_id* is None:
+        profile_points : list of ndarray, shape (max_samples, 3)
+    When *face_id* is given:
+        points_interpolate_profile : list of [p1, p2, sample_point]
+        cor_faces_index : list of int
+    """
     if len(points_intersect) == 0:
-        # the origin point is out of intersection points
         profile_points = list(np.zeros([max_samples, 3]))
         return profile_points
 
-    # record the length of segment
-    length_sum = np.linalg.norm(points_intersect[0] - origin)
-    minued_lenth = 0
+    cumulative_length = np.linalg.norm(points_intersect[0] - origin)
+    subtracted_length = 0.0
     count_i = 0
-    # record the i when the sample distance firstly exceed the maximum
-    # of intersection
     exceed_index = 0
     exceed_bool = True
     count_max = len(points_intersect)
 
     profile_points = []
-    # Record the two end-points and sampling points
     points_interpolate_profile = []
-    # the corresponding faces
     cor_faces_index = []
 
     for j in range(max_samples):
         sample_dist = (j + 1) * r_step
-        if sample_dist <= length_sum and count_i == 0:
-            # the point is between center point and the closest one
+        if sample_dist <= cumulative_length and count_i == 0:
             point0 = origin
             point1 = points_intersect[0]
-
-        elif sample_dist <= length_sum and count_i != 0:
+        elif sample_dist <= cumulative_length and count_i != 0:
             point0 = points_intersect[count_i - 1]
             point1 = points_intersect[count_i]
-
         else:
-            minued_lenth = length_sum
+            subtracted_length = cumulative_length
             count_i += 1
-
-            # the distance of sample exceed the local maximum
             if count_i == count_max:
-                # first time arrive at boundary
                 if exceed_bool:
                     exceed_index = j
                     exceed_bool = False
@@ -304,19 +286,18 @@ def compute_profiles_sampling_points(
             else:
                 point0 = points_intersect[count_i - 1]
                 point1 = points_intersect[count_i]
-                length_sum += np.linalg.norm(point1 - point0)
+                cumulative_length += np.linalg.norm(point1 - point0)
 
-        if np.linalg.norm(point1 - point0) == 0:
-            alpha = 0
+        seg_len = np.linalg.norm(point1 - point0)
+        if seg_len < _EPS:
+            alpha = 0.0
         else:
-            alpha = (sample_dist - minued_lenth) / \
-                np.linalg.norm(point1 - point0)
+            alpha = (sample_dist - subtracted_length) / seg_len
 
-        sample_point = (1 - alpha) * point0 + alpha * point1
+        sample_point = (1.0 - alpha) * point0 + alpha * point1
 
         profile_points.append(sample_point)
         points_interpolate_profile.append([point0, point1, sample_point])
-        # save the related intersect mesh faces
         if face_id is not None:
             cor_faces_index.append(face_id[count_i])
 
@@ -327,54 +308,60 @@ def compute_profiles_sampling_points(
 
 
 def vert2poly_indices(vertex_array, poly_array):
-    """
-    Find vertex-polygon indices from the polygons array of vertices
-    TODO There is a func in the lastest trimesh:
-        trimesh.geometry.vertex_face_indices()
-    :param vertex_array:
-    :param poly_array:
-    :return:
-    """
+    """Return the unique face indices that contain
+    any vertex in *vertex_array*.
 
-    vert_poly_arr = np.array([], dtype=int)
-    for i in range(len(vertex_array)):
-        poly_i = np.where(poly_array == vertex_array[i])[0]
-        vert_poly_arr = np.hstack((vert_poly_arr, poly_i))
+    Uses vectorised NumPy operations (``np.isin``) rather than a Python loop,
+    giving O(V + F) complexity instead of O(V · F).
 
-    return np.unique(vert_poly_arr)
+    Parameters
+    ----------
+    vertex_array : array-like of int
+        Vertex indices to look up.
+    poly_array : ndarray, shape (n_faces, 3)
+        Face-vertex connectivity matrix.
+
+    Returns
+    -------
+    ndarray of int
+        Sorted unique face indices.
+    """
+    mask = np.isin(poly_array, vertex_array)
+    face_indices = np.where(mask.any(axis=1))[0]
+    return face_indices
 
 
 def select_points_orientation(intersect_points, r_alpha, origin, norm):
-    """
-    Select points in a specified orientation,
-    and ordered them by distance from the center.
-    :param intersect_points: (n, 2, 3) float
-        Points of intersecting lines.
-    :param r_alpha: (3,) float
-        Orientation vector
-    :param origin: (3,) float
-        Origin point
-    :param norm: (3,) float
-        Normal of origin point
-    :return: orient_points,    (n, 3) float
-             orient_p_indices, (n,) int
-             lines_indices,    (n,) int
-        Ordered points in the orientation.
-    """
+    """Select and order intersection points in a given orientation.
 
+    Parameters
+    ----------
+    intersect_points : ndarray, shape (n, 2, 3)
+        Line segments from the mesh–plane intersection.
+    r_alpha : ndarray, shape (3,)
+        Orientation vector (direction of the current profile).
+    origin : ndarray, shape (3,)
+        Centre vertex.
+    norm : ndarray, shape (3,)
+        Normal at the centre vertex.
+
+    Returns
+    -------
+    orient_points : ndarray, shape (k, 3)
+        Points in the requested orientation, ordered by distance from origin.
+    orient_p_indices : ndarray of int, shape (k,)
+        Point indices into the flattened intersection array.
+    ori_lines_indices : ndarray of int, shape (k,)
+        Line indices (``orient_p_indices // 2``).
+    """
     points_i = intersect_points.reshape(intersect_points.size // 3, 3)
 
-    # find the center points
     p_idx, count_coord = np.unique(
         np.where(points_i == origin)[0], return_counts=True)
     origin_index = p_idx[np.where(count_coord == 3)[0]]
 
     if len(origin_index) == 0:
-        # the intersection result exclude origin point
-        orient_points = []
-        orient_p_indices = []
-        lines_indices = []
-        return orient_points, orient_p_indices, lines_indices
+        return [], [], []
 
     ordered_points, ordered_p_indices = radial_sort(points_i, origin, norm)
 
@@ -383,89 +370,73 @@ def select_points_orientation(intersect_points, r_alpha, origin, norm):
     orient_points = ordered_points[orient_point_idx]
     orient_p_indices = ordered_p_indices[orient_point_idx]
 
-    # find the closest point
-    p2o_len = cdist(orient_points, np.array([origin]), metric="euclidean")
-    p2o_len = p2o_len.reshape(p2o_len.shape[0])
+    p2o_len = cdist(orient_points, np.array([origin]),
+                    metric="euclidean").ravel()
     ordered_p2o = np.argsort(p2o_len)
     orient_points = orient_points[ordered_p2o]
     orient_p_indices = orient_p_indices[ordered_p2o]
-
-    # get the ordered intersection lines
     ori_lines_indices = orient_p_indices // 2
 
     return orient_points, orient_p_indices, ori_lines_indices
 
 
 def radial_sort(points, origin, normal):
-    """
-    NOTE:
-    This function is derived from the
-        trimesh.points.radial_sort(points_i, origin, norm)
-    I overwrite this function to return both the coordinates and indices of
-    the points.
-    Sorts a set of points radially (by angle) around an
-    an axis specified by origin and normal vector.
-    Parameters
-    --------------
-    points : (n, 3) float
-      Points in space
-    origin : (3,)  float
-      Origin to sort around
-    normal : (3,)  float
-      Vector to sort around
-    Returns
-    --------------
-    ordered : (n, 3) float
-      Same as input points but reordered
-    """
+    """Sort points radially (by angle) around an axis.
 
-    # create two axis perpendicular to each other and the normal,
-    # and project the points onto them
-    axis0 = [normal[0], normal[2], -normal[1]]
+    Derived from ``trimesh.points.radial_sort`` but also returns the original
+    indices so that downstream code can track which point went where.
+
+    Parameters
+    ----------
+    points : ndarray, shape (n, 3)
+    origin : ndarray, shape (3,)
+    normal : ndarray, shape (3,)
+
+    Returns
+    -------
+    ordered_points : ndarray, shape (n, 3)
+    sorted_indices : ndarray of int, shape (n,)
+    """
+    axis0 = np.array([normal[0], normal[2], -normal[1]])
     axis1 = np.cross(normal, axis0)
     pt_vec = points - origin
     pr0 = np.dot(pt_vec, axis0)
     pr1 = np.dot(pt_vec, axis1)
-
-    # calculate the angles of the points on the axis
     angles = np.arctan2(pr0, pr1)
-
-    # return the points and their indices sorted by angle
-    return points[(np.argsort(angles))], np.argsort(angles)
+    order = np.argsort(angles)
+    return points[order], order
 
 
 def compute_profile_coord_x_y(profile, origin, normal):
-    """
-    Calculate the 2D coordinates of the profiling points in their rotation
-    planes
-    These points are used to generate the feature maps mentioned in the
-    articles.
-    :param profile: (N_p, N_s, 3) float
-        Sampling points of profiles in 3D
-    :param origin: (3,) float
-        Center vertex of profiles
-    :param normal: (3,) float
-        Normal of origin
-    :return: (N_p, N_s) float
-        The coordinate x, y
+    """Project 3-D profile points into a local 2-D coordinate system.
+
+    Parameters
+    ----------
+    profile : ndarray, shape (N_profiles, N_samples, 3)
+        3-D profile sampling points.
+    origin : ndarray, shape (3,)
+        Centre vertex.
+    normal : ndarray, shape (3,)
+        Vertex normal (defines the y-axis).
+
+    Returns
+    -------
+    x : ndarray, shape (N_profiles, N_samples)
+        Tangential distance from the centre vertex.
+    y : ndarray, shape (N_profiles, N_samples)
+        Normal (depth) signed displacement from the tangent plane.
     """
     num_prof = len(profile)
     num_sample = len(profile[0])
-
-    # flat the samples
     profile_samples = profile.reshape([num_prof * num_sample, 3])
 
-    # get the vector
     pro_sam_vec = profile_samples - origin
     vec_x = utils.project_vector2tangent_plane(normal, pro_sam_vec)
     vec_y = utils.project_vector2vector(normal, pro_sam_vec)
 
-    # the length of the vector that projected onto the normal vector
-    # x
     length_x = np.linalg.norm(vec_x, axis=1)
     x = length_x.reshape([num_prof, num_sample])
 
-    # y
     sign_y = np.sign((profile_samples - origin).dot(normal))
     length_y = np.linalg.norm(vec_y, axis=1) * sign_y
     y = length_y.reshape([num_prof, num_sample])
@@ -476,107 +447,99 @@ def compute_profile_coord_x_y(profile, origin, normal):
 def get_texture_value_on_profile(
     texture, mesh, profiling_samples, profiling_samples_fid
 ):
-    """
-    Calculate the texture values of each points on profiles by barycentric
-    interpolation
-    :param texture: slam texture
-    :param mesh: trimesh object
-    :param profiling_samples: (N, N_p, N_s, 3, 3) float
-        N = Number of center vertices for surface profiling.
-        N_p = Number of profiles for each center.
-        N_s = Number of sampling points on each profiles.
-        3 = [p1, p2, sampling points]
-        3 = (3,) float
-    :param profiling_samples_fid: (N, N_p, N_s) int
-        Faces id corresponding to the profile sampling points.
-    :return:
-        texture_profile: (N, N_p, N_s) float
-    """
+    """Interpolate texture values at all profile sampling points.
 
-    # compute the barycentric parameters of each profile point to its
-    # co-faces of mesh
+    Parameters
+    ----------
+    texture : slam.texture.TextureND
+        Texture defined on *mesh*.
+    mesh : trimesh.Trimesh
+    profiling_samples : ndarray, shape (N, N_p, N_s, 3, 3)
+        Output of :func:`second_round_profiling_vert` for N centre vertices.
+    profiling_samples_fid : ndarray of int, shape (N, N_p, N_s)
+        Face indices corresponding to each sample point.
+
+    Returns
+    -------
+    texture_profile : ndarray, shape (N, N_p, N_s)
+        Interpolated texture values.
+    """
     barycentric_coord = compute_profile_barycentric_para(
-        profiling_samples, mesh, profiling_samples_fid
-    )
-
-    # compute the features of each profile
+        profiling_samples, mesh, profiling_samples_fid)
     tex_arr = texture.darray[0]
-    texture_profile = compute_profile_texture_barycentric(
-        tex_arr, mesh, profiling_samples_fid, barycentric_coord
-    )
-
-    return texture_profile
+    return compute_profile_texture_barycentric(
+        tex_arr, mesh, profiling_samples_fid, barycentric_coord)
 
 
 def compute_profile_barycentric_para(profile_sample_points, mesh, triangle_id):
-    """
-    Compute the barycentric parameters of each points on profiles
-    :param profile_sample_points: (N, N_p, N_s, 3, 3) float
-        N = Number of center vertices for surface profiling.
-        N_p = Number of profiles for each center.
-        N_s = Number of sampling points on each profiles.
-        3 = [p1, p2, sampling points]
-        3 = (3,) float
-    :param mesh: trimesh object
-    :param triangle_id: (N, N_p, N_s) int
-        Faces id corresponding to the profile sampling points.
-    :return:
-        barycentric: (N, N_p, N_s, 3) float
-        Barycentric coordinates for all profiles points
-    """
+    """Compute barycentric coordinates of profile sampling points.
 
-    if len(profile_sample_points.shape) != 5:
-        raise Exception(
-            "Wrong type of profile_sample_points, "
-            "it must be (N, N_p, N_s, 3, 3)."
+    Parameters
+    ----------
+    profile_sample_points : ndarray, shape (N, N_p, N_s, 3, 3)
+        ``[:, :, :, 2]`` contains the actual 3-D sample points.
+    mesh : trimesh.Trimesh
+    triangle_id : ndarray of int, shape (N, N_p, N_s)
+
+    Returns
+    -------
+    barycentric : ndarray, shape (N, N_p, N_s, 3)
+
+    Raises
+    ------
+    ValueError
+        If *profile_sample_points* does not have 5 dimensions.
+    """
+    if profile_sample_points.ndim != 5:
+        raise ValueError(
+            f"profile_sample_points must have shape (N, N_p, N_s, 3, 3), "
+            f"got shape {profile_sample_points.shape}."
         )
 
     vert = mesh.vertices
     poly = mesh.faces
 
-    # get the sample points on profile
     sample_points_profile = profile_sample_points[:, :, :, 2]
     sample_points = sample_points_profile.reshape(
         sample_points_profile.size // 3, 3)
 
-    # get the faces
-    triangle_id = triangle_id.reshape(triangle_id.size)
-    triangles_v = vert[poly[triangle_id]]
+    triangle_id_flat = triangle_id.reshape(triangle_id.size)
+    triangles_v = vert[poly[triangle_id_flat]]
 
     barycentric = trimesh.triangles.points_to_barycentric(
         triangles_v, sample_points)
-    barycentric = barycentric.reshape(
+    return barycentric.reshape(
         len(sample_points_profile),
         len(sample_points_profile[0]),
         len(sample_points_profile[0][0]),
         3,
     )
 
-    return barycentric
-
 
 def compute_profile_texture_barycentric(
         texture, mesh, triangle_id, barycentric_coord):
-    """
-    Compute the texture values of each points on profiles
-    :param texture: darray of slam texture
-    :param mesh: trimesh object
-    :param triangle_id: (N, N_p, N_s) int
-        Faces id corresponding to the profile sampling points.
-    :param barycentric_coord: (N, N_p, N_s, 3) float
-         Barycentric coordinates for all profiles points
-    :return:
-    """
+    """Interpolate texture values at profile points
+    using barycentric coordinates.
 
+    Parameters
+    ----------
+    texture : ndarray, shape (n_vertices,)
+    mesh : trimesh.Trimesh
+    triangle_id : ndarray of int, shape (N, N_p, N_s)
+    barycentric_coord : ndarray, shape (N, N_p, N_s, 3)
+
+    Returns
+    -------
+    ndarray, shape (N, N_p, N_s)
+    """
     num_profiles = len(barycentric_coord)
     num_areas = len(barycentric_coord[0])
     num_sides = len(barycentric_coord[0][0])
     poly = mesh.faces
 
-    triangle_id = triangle_id.reshape(triangle_id.size)
+    triangle_id_flat = triangle_id.reshape(triangle_id.size)
     barycentric = barycentric_coord.reshape(barycentric_coord.size // 3, 3)
 
-    feature_tri_points = texture[poly[triangle_id]]
+    feature_tri_points = texture[poly[triangle_id_flat]]
     texture_profile = np.dot(feature_tri_points * barycentric, [1, 1, 1])
-
     return texture_profile.reshape(num_profiles, num_areas, num_sides)

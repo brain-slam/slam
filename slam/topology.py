@@ -1,3 +1,18 @@
+"""
+Topology utilities for triangular surface meshes.
+
+Provides tools for analysing and modifying the topological structure of meshes:
+
+* Mesh boundary detection and ordering (``mesh_boundary``).
+* Hole-filling / closing (``close_mesh``).
+* Face/vertex erosion along boundaries (``remove_mesh_boundary_faces``).
+* Region cutting and boundary extraction (``cut_mesh``, ``texture_boundary``).
+* k-ring neighbourhood computation (``k_ring_neighborhood``).
+* Broken vertex detection (``find_broken_vertices``).
+* Morphological closing of binary vertex masks
+  (``texture_morphological_closing``).
+"""
+
 import numpy as np
 from scipy import sparse
 import networkx as nx
@@ -99,7 +114,7 @@ def close_mesh(mesh, boundary_in=None):
         bound.reverse()
         """ closing the hole with front propagation """
         f_b = ismember(faces, bound)
-        boundIndsF = np.where(f_b[:, 0] | f_b[:, 1] | f_b[:, 1])[0]
+        boundIndsF = np.where(f_b[:, 0] | f_b[:, 1] | f_b[:, 2])[0]
         [bound_ang, edge_length] = boundary_angles(bound, vertices)
         r_min = min(edge_length)
         peaks = list()
@@ -212,10 +227,10 @@ def close_mesh(mesh, boundary_in=None):
                             vertices[add_faces[0][0], :]
                         qq = add_verts - vertices[add_faces[0][0], :]
                     else:
-                        pp = vertices[add_faces[1], :]
-                        -vertices[add_faces[0], :]
-                        qq = vertices[add_faces[2], :]
-                        -vertices[add_faces[0], :]
+                        pp = (vertices[add_faces[1], :]
+                              - vertices[add_faces[0], :])
+                        qq = (vertices[add_faces[2], :]
+                              - vertices[add_faces[0], :])
                     norm_add_faces[0] = pp[1] * qq[2] - pp[2] * qq[1]
                     norm_add_faces[1] = pp[2] * qq[0] - pp[0] * qq[2]
                     norm_add_faces[2] = pp[0] * qq[1] - pp[1] * qq[0]
@@ -479,7 +494,7 @@ def remove_mesh_boundary_faces(mesh, face_vertex_number=1):
     :return: trimesh object
     """
     if face_vertex_number == 0 or face_vertex_number > 3:
-        raise NameError(
+        raise ValueError(
             "Invalid parameter value: face_vertex_number value "
             "should be 1, 2, or 3"
         )
@@ -525,8 +540,7 @@ def texture_boundary(mesh, atex, val):
     # see mesh.facets_boundary()
     tex_val_indices = np.where(atex == val)[0]
     if not tex_val_indices.size:
-        print("no value " + str(val) + " in the input texture!!")
-        return list()
+        raise ValueError(f"Value {val!r} not found in the input texture.")
     else:
 
         bound_verts = texture_boundary_vertices(
@@ -567,13 +581,8 @@ def texture_boundary_vertices(atex, val, vertex_neighbors):
     """
     tex_val_indices = np.where(atex == val)[0]
     if not tex_val_indices.size:
-        print("no value " + str(val) + " in the input texture!!")
-        return list()
+        raise ValueError(f"Value {val!r} not found in the input texture.")
     else:
-        ####################################################################
-        # print( 'the vertices on the boundary have the same texture value
-        # (boundary inside the patch)'
-        ####################################################################
         """identify the vertices that are on the boundary,
         i.e that have at least one neighbor that has not the same value in the
         texture"""
@@ -600,7 +609,7 @@ def k_ring_neighborhood(mesh, index, k=1, adja=None):
     and k+1 else
     """
     if k > 10:
-        raise Exception("k is yoo large (k<=10")
+        raise ValueError("k is too large (k <= 10)")
     if adja is None:
         adja = adjacency_matrix(mesh)
     nb_vert = mesh.vertices.shape[0]
@@ -679,7 +688,7 @@ def texture_morphological_closing(mesh, atex):
             neigh_idx = np.array(vert_neigh[v]).astype(int)
             neigh_labels = atex[neigh_idx]
             neigh_labels_u = np.unique(neigh_labels)
-            if len(neigh_labels_u == 1) & (1 in neigh_labels_u):
+            if (len(neigh_labels_u) == 1) and (1 in neigh_labels_u):
                 print(f"Filling hole at vertex {v}.")
                 atex[v] = 1
 

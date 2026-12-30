@@ -12,7 +12,8 @@ def extract_sulcal_graph(mesh,
                          thresh_area_perc,
                          mask=None):
     """
-    Extract the sulcal graph from a mesh by running the full watershed pipeline.
+    Extract the sulcal graph from a mesh by running
+    the full watershed pipeline.
 
     Parameters
     ----------
@@ -350,10 +351,14 @@ def get_textures_from_graph(graph, mesh):
 
     Returns
     -------
-    atex_labels : (n_vertices,) int64 — basin label; −1 for unlabelled vertices
-    atex_pits : (n_vertices,) float64 — 1 at pit vertices, 0 elsewhere
-    atex_ridges : (n_vertices,) float64 — 1 at ridge_index vertices, 0 elsewhere
-    atex_boundaries : (n_vertices,) float64 — 1 at basin boundary vertices, 0 elsewhere
+    atex_labels : (n_vertices,) int64
+    — basin label; −1 for unlabelled vertices
+    atex_pits : (n_vertices,) float64
+    — 1 at pit vertices, 0 elsewhere
+    atex_ridges : (n_vertices,) float64
+    — 1 at ridge_index vertices, 0 elsewhere
+    atex_boundaries : (n_vertices,) float64
+    — 1 at basin boundary vertices, 0 elsewhere
     """
     n = len(mesh.vertices)
 

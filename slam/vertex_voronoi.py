@@ -1,126 +1,132 @@
+"""
+Vertex Voronoi area computation for triangular meshes.
+
+Reference
+---------
+Meyer, M., Desbrun, M., Schröder, P., & Barr, A. (2002).
+Discrete differential-geometry operators for triangulated 2-manifolds.
+*Visualization and Mathematics*, 1–26.
+"""
+
+import warnings
+
 import numpy as np
-import itertools
 
 
-def vertex_voronoi(mesh):
+def vertex_voronoi(mesh, verbose=False):
+    """Compute the Voronoi area of each vertex of a triangular mesh.
+
+    For an acute triangle the Voronoi area of a vertex is::
+
+        A_vor = (1/8) * (cot(β) * |e_i|² + cot(γ) * |e_j|²)
+
+    where β and γ are the angles opposite to the two edges incident to that
+    vertex and |e|² is the squared edge length.  For obtuse triangles the
+    standard mixed-area correction is applied (Meyer et al. 2002, §3.3):
+
+    * Vertex at the obtuse angle   → face_area / 2
+    * Other vertices               → face_area / 4
+
+    The sum of all vertex Voronoi areas equals the total mesh surface area.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+        Triangular mesh.
+    verbose : bool, optional
+        If True, emit a :class:`UserWarning` with the percentage of obtuse
+        faces.  Default is False.
+
+    Returns
+    -------
+    area_Vor : ndarray, shape (n_vertices,)
+        Voronoi area of each vertex.  Isolated vertices (not part of any face)
+        receive area 0.
     """
-    Implemented by Guillaume Auzias, Maxime Dieudonné and Lucile Hashimoto
-    Compute vertex voronoi of a mesh as described in
-    Meyer, M., Desbrun, M., Schroder, P., Barr, A. (2002).
-    Discrete differential geometry operators for triangulated 2manifolds.
-    Visualization and Mathematics, 1..26.
-    :param mesh: trimesh object
-    :return: numpy array of shape (mesh.vertices.shape[0],)
-    """
-    Nbp = mesh.faces.shape[0]  # Number of polygon faces
-    obt_angs = mesh.face_angles > np.pi / 2
-    obt_poly = obt_angs[:, 0] | obt_angs[:, 1] | obt_angs[:, 2]
-    print('    -percent polygon with obtuse angle ',
-          100.0 * len(np.where(obt_poly)[0]) / Nbp)
-    cot = 1 / np.tan(mesh.face_angles)
-    #
-    # Extract the segments of the faces (pairs of vertices)
-    # Comb contains the vertex indices of the three segments
-    # of each face (Nbp*3,2)
-    comb = np.array(
-        [list(itertools.combinations(mesh.faces[i], 2)) for i in range(Nbp)])
-    comb = comb.reshape([comb.size // 2, 2])
-    #
-    # Extract the coordinates of the vertices of the segments:
-    # V1 for first column, V2 for the second
-    V1 = np.array([mesh.vertices[i] for i in comb[:, 0]])
-    V2 = np.array([mesh.vertices[i] for i in comb[:, 1]])
-    #
-    # Dist array : compute the square of the norm of each segments.
-    # We need to switch the first and the last colums to gets
-    # the right order : D0, D1, D2
-    # faces | segments of the faces
-    # F0    | D0 D1 D2
-    # F1    | D0 D1 D2
-    # FN    | D0 D1 D2
-    Dist = np.sum(np.power(V1 - V2, 2), axis=1)
-    Dist = Dist.reshape([Dist.size // 3, 3])
-    Dist[:, [2, 0]] = Dist[:, [0, 2]]
-    #
-    # VorA0 : compute the voronoi area (when the face triangle is Aigu)
-    # for all the V0 of the faces
-    # VorA1 : compute the voronoi area (when the face triangle is Aigu)
-    # for all the V1 of the faces
-    # VorA2 : compute the voronoi area (when: the face triangle is Aigu)
-    # for all the V2 of the faces
-    # VorA : concatenation of VorA0, VorA1, VorA2.
-    # faces | segments of the faces
-    # F0    | VorA0 VorA1 VorA2
-    # F1    | VorA0 VorA1 VorA2
-    # FN    | VorA0 VorA1 VorA2
-    VorA0 = Dist[:, 1] * cot[:, 1] + Dist[:, 2] * cot[:, 2]
-    VorA1 = Dist[:, 0] * cot[:, 0] + Dist[:, 2] * cot[:, 2]
-    VorA2 = Dist[:, 0] * cot[:, 0] + Dist[:, 1] * cot[:, 1]
-    VorA = np.array([VorA0, VorA1, VorA2]).transpose().flatten()
+    n_vertices = mesh.vertices.shape[0]
+    n_faces = mesh.faces.shape[0]
 
-    face_flat = mesh.faces.flatten()
-    area_face = mesh.area_faces
-    area_face_df = np.repeat(area_face, 3)
-    obt_poly_df = np.repeat(obt_poly, 3)
-    obt_angs_flat = obt_angs.flatten()
-    #
-    # we create 3 arrays according the condition on Fobt and Aobt.
-    # The 3 possibilities are :
-    #  (Fobt, Aobt) = (False, False) -> the voronoi area of a vertex
-    #  in 1 triangle face is given in VorA
-    #  (Fobt, Aobt) = (True, False)  -> the voronoi area of a vertex
-    #  in 1 triangle face is given by area_face/4
-    #  (Fobt, Aobt) = (True, True)  -> the voronoi area of a vertex
-    #  in 1 triangle face is given by area_face/2
-    # area_VorA :
-    # sum of the vornoi area only for vertex with angle in aigue faces
-    # area_VorOA :
-    # sum of the vornoi area only for vertex with Aigue angle in  Obtue faces
-    # area_VorOO :
-    # sum of the vornoi area only for vertex with Obtue angle in  Obtue faces
-    # area_VorA
-    mask_AAAF = ~obt_poly_df
-    vertices = face_flat[mask_AAAF]
-    VorA_values = VorA[mask_AAAF]
-    # Replace "groupby" vertex and "sum" from pandas
-    unique_vertices, inverse_indices = np.unique(vertices, return_inverse=True)
-    area_VorA = np.zeros_like(unique_vertices, dtype=np.float64)
-    np.add.at(area_VorA, inverse_indices, VorA_values)
-    area_VorA /= 8
-    area_VorA = np.column_stack((unique_vertices, area_VorA))
-    # area_VorOA
-    mask_AAOF = obt_poly_df & ~obt_angs_flat
-    vertices = face_flat[mask_AAOF]
-    area_values = area_face_df[mask_AAOF]
-    unique_vertices, inverse_indices = np.unique(vertices, return_inverse=True)
-    area_VorOA = np.zeros_like(unique_vertices, dtype=np.float64)
-    np.add.at(area_VorOA, inverse_indices, area_values)
-    area_VorOA /= 4
-    area_VorOA = np.column_stack((unique_vertices, area_VorOA))
-    # area_VorOO
-    mask_OAOF = obt_poly_df & obt_angs_flat
-    vertices = face_flat[mask_OAOF]
-    area_values = area_face_df[mask_OAOF]
-    unique_vertices, inverse_indices = np.unique(vertices, return_inverse=True)
-    area_VorOO = np.zeros_like(unique_vertices, dtype=np.float64)
-    np.add.at(area_VorOO, inverse_indices, area_values)
-    area_VorOO /= 2
-    area_VorOO = np.column_stack((unique_vertices, area_VorOO))
-    #
-    # Then the voronoi area of one vertex in the mesh is given by the sum
-    # of all the vornoi area in its neighboored triangle faces
-    # so we sum for each vertex the area given in area_VorA,area_VorOA and
-    # area_VorOO if the value exist
-    # area :
-    # | idx Vertex      | VorA  | VorOA | VorOO |
-    # | 1               |   0.2 |  1.2  | Nan |  -> sum = area_vor
-    # | 2               |   0.7 |  Nan  | Nan |  -> sum
-    # | ...             |
-    # | 480 562         |                        -> sum
-    areas = np.vstack((area_VorA, area_VorOA, area_VorOO))
-    unique_vertices, inverse_indices = np.unique(areas[:, 0],
-                                                 return_inverse=True)
-    area_Vor = np.zeros_like(unique_vertices, dtype=np.float64)
-    np.add.at(area_Vor, inverse_indices, areas[:, 1])
+    face_angles = mesh.face_angles          # (n_faces, 3)
+    obt_angs = face_angles > np.pi / 2     # (n_faces, 3) bool
+    obt_poly = obt_angs.any(axis=1)        # (n_faces,)   face is obtuse
+
+    if verbose:
+        pct = 100.0 * obt_poly.sum() / n_faces
+        warnings.warn(
+            f"vertex_voronoi: {pct:.2f} % of faces have an obtuse angle.",
+            UserWarning, stacklevel=2,
+        )
+
+    # ------------------------------------------------------------------
+    # Cotangents — guard against right-angle (π/2) and near-zero angles
+    # ------------------------------------------------------------------
+    eps = np.finfo(float).eps
+    right_angle_mask = np.abs(face_angles - np.pi / 2) < 1e-10
+    if np.any(right_angle_mask):
+        warnings.warn(
+            "vertex_voronoi: right-angle faces detected; "
+            "cotangent clamped to avoid division by zero.",
+            RuntimeWarning, stacklevel=2,
+        )
+    # Clamp angles away from 0 and π/2 before computing cot = cos/sin
+    safe_angles = np.where(right_angle_mask, np.pi / 2 + 1e-10, face_angles)
+    safe_angles = np.clip(safe_angles, eps, np.pi - eps)
+    cot = np.cos(safe_angles) / np.sin(safe_angles)   # (n_faces, 3)
+
+    # ------------------------------------------------------------------
+    # Edge pairs and squared lengths — vectorised, no Python loop
+    # ------------------------------------------------------------------
+    # For face [v0, v1, v2] the three vertex-opposite pairs are:
+    #   segment (v1,v2) is opposite v0
+    #   segment (v0,v2) is opposite v1
+    #   segment (v0,v1) is opposite v2
+    # We need squared-edge lengths per face in the same order as the vertices.
+    f = mesh.faces                           # (n_faces, 3)
+    e01 = mesh.vertices[f[:, 1]] - mesh.vertices[f[:, 0]]  # edge v0→v1
+    e02 = mesh.vertices[f[:, 2]] - mesh.vertices[f[:, 0]]  # edge v0→v2
+    e12 = mesh.vertices[f[:, 2]] - mesh.vertices[f[:, 1]]  # edge v1→v2
+
+    sq01 = (e01 ** 2).sum(axis=1)   # |v0v1|²
+    sq02 = (e02 ** 2).sum(axis=1)   # |v0v2|²
+    sq12 = (e12 ** 2).sum(axis=1)   # |v1v2|²
+
+    # VorA_k = Voronoi contribution of vertex k in each acute face (before /8)
+    # Using Meyer eq. (8):  A_mix = (1/8)(cot(β)|e_β|² + cot(γ)|e_γ|²)
+    # where β and γ are the angles at the OTHER two vertices of the face.
+    # Edges from v0: v0v1 (sq01, opposite angle at v2) and v0v2 (sq02, opp v1)
+    # Edges from v1: v0v1 (sq01, opposite angle at v2) and v1v2 (sq12, opp v0)
+    # Edges from v2: v0v2 (sq02, opposite angle at v1) and v1v2 (sq12, opp v0)
+    VorA0 = sq01 * cot[:, 2] + sq02 * cot[:, 1]   # edges incident to v0
+    VorA1 = sq01 * cot[:, 2] + sq12 * cot[:, 0]   # edges incident to v1
+    VorA2 = sq02 * cot[:, 1] + sq12 * cot[:, 0]   # edges incident to v2
+
+    # Flatten: (n_faces*3,) arrays interleaved as [v0,v1,v2, v0,v1,v2, ...]
+    VorA = np.column_stack([VorA0, VorA1, VorA2]).ravel()
+    face_flat = f.ravel()                           # (n_faces*3,)
+    area_face_df = np.repeat(mesh.area_faces, 3)   # (n_faces*3,)
+    obt_poly_df = np.repeat(obt_poly, 3)           # (n_faces*3,)
+    obt_angs_flat = obt_angs.ravel()               # (n_faces*3,)
+
+    # ------------------------------------------------------------------
+    # Three cases:
+    #   (acute face)              → VorA / 8
+    #   (obtuse face, acute vert) → face_area / 4
+    #   (obtuse face, obtuse vert)→ face_area / 2
+    # ------------------------------------------------------------------
+    area_Vor = np.zeros(n_vertices, dtype=np.float64)
+
+    # Case 1: acute face
+    mask_acute = ~obt_poly_df
+    np.add.at(area_Vor, face_flat[mask_acute], VorA[mask_acute] / 8.0)
+
+    # Case 2: obtuse face, vertex is at an acute angle of that face
+    mask_obt_acute_vert = obt_poly_df & ~obt_angs_flat
+    np.add.at(area_Vor, face_flat[mask_obt_acute_vert],
+              area_face_df[mask_obt_acute_vert] / 4.0)
+
+    # Case 3: obtuse face, vertex is at the obtuse angle
+    mask_obt_obt_vert = obt_poly_df & obt_angs_flat
+    np.add.at(area_Vor, face_flat[mask_obt_obt_vert],
+              area_face_df[mask_obt_obt_vert] / 2.0)
 
     return area_Vor
