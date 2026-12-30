@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 from trimesh import util as tut
 
@@ -14,9 +15,12 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
     Computation of the two principal curvatures based on:
     Petitjean, A survey of methods for recovering quadrics
     in triangle meshes, ACM Computing Surveys, 2002
+
     :param mesh:
     :param tol:
-    :param neighbour_size:
+    :param neighbour_size: size of the k-ring neighbourhood used for the
+        local quadric fit. Must be <= 10 (limit of k_ring_neighborhood).
+        Default is 2.
     :return:
     """
     N = mesh.vertices.shape[0]
@@ -32,8 +36,6 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
     adjacency_matrix = stop.adjacency_matrix(mesh)
 
     for i in range(N):
-        if i == 175:
-            print("Debug")
         # Definition of local basis
         point = np.reshape(mesh.vertices[i, :], (3, 1))
         normal = vertex_normals[i, :].transpose()
@@ -50,9 +52,12 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
         neigh = stop.k_ring_neighborhood(
             mesh, index=i, k=neighbour_size, adja=adjacency_matrix
         )
-        # neigh =
-        # np.logical_and(neigh <= neighbour_size, neigh > 0).nonzero()[0]
-        neigh = (neigh <= neighbour_size).nonzero()[0]
+        # Fix 2: include the central vertex (ring value = k+1) in the local
+        # quadric fit. The original filter `neigh <= neighbour_size` dropped it
+        # because k_ring_neighborhood assigns it the value k+1. Including it
+        # improves conditioning of the pseudoinverse, especially at boundary
+        # vertices or vertices with few neighbours.
+        neigh = (neigh <= neighbour_size + 1).nonzero()[0]
         neigh_len = len(neigh)
         vertices_neigh = mesh.vertices[neigh, :].transpose()
         # translation, origin at point
@@ -74,7 +79,12 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
                 [parameters[1, 0] / 2, parameters[2, 0]],
             ]
         )
-        eigval, eigvec = np.linalg.eig(tensor)
+        # Use eigh instead of eig for the symmetric curvature tensor.
+        # eigh guarantees real eigenvalues (eig can return complex values for
+        # near-singular tensors, silently truncating the imaginary part on
+        # assignment to a float64 array), is faster, and returns eigenvalues
+        # already sorted in ascending order — making the sort below redundant.
+        eigval, eigvec = np.linalg.eigh(tensor)
         curvature[i, 0] = 2 * eigval[0]
         curvature[i, 1] = 2 * eigval[1]
         directions[i, :, 0] = np.matmul(
@@ -84,7 +94,8 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
             rotation_matrix[0:2, :].transpose(), eigvec[:, 1]
         ).transpose()
 
-    # Sort
+    # Sort — eigh already returns eigenvalues ascending, so this is a no-op
+    # in practice, but kept for safety in case the solver changes.
     indices = np.argsort(curvature, axis=1)
     curvature = np.sort(curvature, axis=1)
     indices = np.expand_dims(indices, axis=1)
@@ -229,8 +240,7 @@ def compute_curvature(FV, VertexNormals, FaceNormals,
 
         "Resolving by least mean square method because "
         "A is not a square matrix"
-
-        x = np.linalg.lstsq(A, b, None)
+        x = np.linalg.lstsq(A, b, rcond=None)
 
         FaceSFM[i] = np.array([[x[0][0], x[0][1]], [x[0][1], x[0][2]]])
         Kn[0][i] = np.dot(
@@ -499,7 +509,13 @@ def principal_curvatures(FV, VertexSFM, up, vp):
         PrincipalCurvature[1][i] = k2
 
         if np.isnan(k1) or np.isnan(k2):
-            print("Nan")
+            warnings.warn(
+                f"NaN principal curvature at vertex {i}. "
+                "Possible cause: degenerate face or zero-area triangle "
+                "near this vertex.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
     print("Finished Calculating principal components")
     return PrincipalCurvature, PrincipalDi1, PrincipalDi2
@@ -533,21 +549,32 @@ def rotate_coordinate_system(up, vp, nf):
 
 def decompose_curvature(in_curv):
     """
-    Decompose the principal curvatures of a mesh in ShapeIndex and curvedness
-    Implementation based on
-    ' Surface shape and curvature scales
-      Jan JKoenderink & Andrea Jvan Doorn
-      Image and Vision Computing
-      Volume 10, Issue 8, October 1992, Pages 557-564 '
+    Decompose the principal curvatures of a mesh in ShapeIndex and curvedness.
+    Implementation based on:
+    'Surface shape and curvature scales'
+    Jan J. Koenderink & Andrea J. van Doorn
+    Image and Vision Computing, Volume 10, Issue 8, October 1992, pp. 557-564.
+
+    Handle umbilic points (k1 == k2) where the denominator
+    (k2 - k1) is zero. The original code produced NaN/inf for the entire
+    mesh on a perfect sphere. Shape index is undefined at umbilics; by
+    convention we return sign(k1+k2) (i.e. ±1).
     """
     curvatures = np.array(
         (np.maximum(in_curv[0], in_curv[1]),
          np.minimum(in_curv[0], in_curv[1]))
     )
-    shapeIndex = (2 / np.pi) * np.arctan(
-        (curvatures[0, :] + curvatures[1, :]) /
-        (curvatures[1, :] - curvatures[0, :])
-    )
+    numer = curvatures[0, :] + curvatures[1, :]
+    denom = curvatures[1, :] - curvatures[0, :]
+    # At umbilic points denom == 0; shape index is ±1 by convention.
+    # np.where evaluates both branches before masking, so we suppress the
+    # divide-by-zero warning that would otherwise fire on umbilic vertices.
+    with np.errstate(divide='ignore', invalid='ignore'):
+        shapeIndex = np.where(
+            np.abs(denom) < 1e-12,
+            np.sign(numer),
+            (2 / np.pi) * np.arctan(numer / denom)
+        )
     curvedness = np.sqrt((curvatures[0, :] ** 2 + curvatures[1, :] ** 2) / 2)
     return shapeIndex, curvedness
 
@@ -556,16 +583,3 @@ def curvedness_shapeIndex(mesh):
     curv = curvatures_and_derivatives(mesh)[0]
     return decompose_curvature(curv)
 
-
-# def somme_colonnes(X):
-#     """
-#
-#     INPUT :
-#     X : A matrix with any dimension
-#     OUTPUT:
-#     A row that contains the sum of each column
-#     """
-#     xx = list()
-#     for i in range(np.shape(X)[1]):
-#         xx.append(sum(X[:, i]))
-#     return np.array(xx)

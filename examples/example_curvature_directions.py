@@ -83,5 +83,6 @@ def visualize(mesh, vector_field, colors=None, params=None):
 
     return ax
 
-visualize(quadric_mesh, PrincipalDir1)
+ax1 = visualize(quadric_mesh, PrincipalDir1)
+ax2 = visualize(quadric_mesh, PrincipalDir2)
 plt.show()

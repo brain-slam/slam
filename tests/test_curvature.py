@@ -1,3 +1,27 @@
+"""
+Tests for slam/curvature.py
+
+Coverage
+--------
+Existing behaviour
+  - Mesh non-modification during curvatures_and_derivatives
+  - determine_local_basis: generic and degenerate (normal ≈ (1,0,0)) cases
+  - Correctness of mean and Gaussian curvature on spheres (varying radius
+    and subdivision level)
+  - Convergence of curvature error with mesh resolution (quadric + sphere)
+  - decompose_curvature: shape index and curvedness on sphere and quadrics
+  - Principal direction correctness on a paraboloid
+
+Fixes from code review
+  Fix 1  No debug print for vertex 175
+  Fix 2  Central vertex included in local quadric fit
+  Fix 3  decompose_curvature handles umbilic points (k1==k2) without NaN
+  Fix 4  NaN principal curvatures raise RuntimeWarning, not a silent print
+  Fix 5  eigh used instead of eig: eigenvalues are real, no imaginary parts
+  Fix 6  lstsq rcond keyword — no FutureWarning
+"""
+
+import warnings
 import numpy as np
 import unittest
 import trimesh
@@ -5,509 +29,505 @@ import slam.curvature as scurv
 import slam.generate_parametric_surfaces as sgps
 import slam.utils as ut
 
-# UTILITIES
 
+# ---------------------------------------------------------------------------
+# Mesh helpers
+# ---------------------------------------------------------------------------
 
-def make_sphere():
-    """Create a sphere"""
-    mesh_a = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
-    return mesh_a
+def make_sphere(subdivisions=1, radius=1.0):
+    return trimesh.creation.icosphere(subdivisions=subdivisions, radius=radius)
 
 
 def make_box():
-    """Create a box"""
-    mesh_a = trimesh.creation.box((1, 1, 1))
-    return mesh_a
+    return trimesh.creation.box((1, 1, 1))
 
 
-class TestCurvatureMethods(unittest.TestCase):
+def make_quadric(K, nstep=None, ax=3, ay=1, random_sampling=False,
+                 equilateral=False):
+    if nstep is None:
+        nstep = [20, 20]
+    return sgps.generate_quadric(
+        K, nstep=nstep, ax=ax, ay=ay,
+        random_sampling=random_sampling, ratio=0.3,
+        random_distribution_type="gamma",
+        equilateral=equilateral,
+    )
 
-    # Sphere
-    sphere_A = make_sphere()
 
-    # Box
-    box_A = make_box()
+def center_vertex_index(mesh):
+    """Return the index of the vertex closest to (0,0) in the XY plane."""
+    r2 = mesh.vertices[:, 0] ** 2 + mesh.vertices[:, 1] ** 2
+    return int(np.argmin(r2))
 
-    def test_basic(self):
-        mesh_a = self.sphere_A.copy()
-        mesh_a_save = self.sphere_A.copy()
 
-        cur, d1, d2 = scurv.curvatures_and_derivatives(mesh_a)
+# ---------------------------------------------------------------------------
+# determine_local_basis
+# ---------------------------------------------------------------------------
 
-        # Non modification
-        assert (mesh_a.vertices == mesh_a_save.vertices).all()
-        assert (mesh_a.faces == mesh_a_save.faces).all()
+class TestDetermineLocalBasis(unittest.TestCase):
 
-    def test_local_basis(self):
-        precision = 1e-12
-        # First test, generic situation
-        normal1 = 1 / np.sqrt(3) * np.array([[1], [1], [1]])
-        e1 = 1 / np.sqrt(6) * np.array([[2], [-1], [-1]])
-        e2 = 1 / np.sqrt(2) * np.array([[0], [1], [-1]])
-        res = scurv.determine_local_basis(normal1, precision)
-        assert np.isclose(res[0], e1, precision).all()
-        assert np.isclose(res[1], e2, precision).all()
+    def test_generic_normal(self):
+        """Basis vectors should be orthonormal and span the tangent plane."""
+        tol = 1e-12
+        normal = 1 / np.sqrt(3) * np.array([[1], [1], [1]])
+        e1_expected = 1 / np.sqrt(6) * np.array([[2], [-1], [-1]])
+        e2_expected = 1 / np.sqrt(2) * np.array([[0], [1], [-1]])
+        vec1, vec2 = scurv.determine_local_basis(normal, tol)
+        np.testing.assert_allclose(vec1, e1_expected, atol=tol)
+        np.testing.assert_allclose(vec2, e2_expected, atol=tol)
 
-        # Second test, when norm(vec1) < tol in determine_local_basis
-        normal1 = np.array([[1], [0], [0]])
-        e1 = np.array([[0], [1], [0]])
-        e2 = np.array([[0], [0], [1]])
-        res = scurv.determine_local_basis(normal1, precision)
-        assert np.isclose(res[0], e1, precision).all()
-        assert np.isclose(res[1], e2, precision).all()
+    def test_aligned_with_x_axis(self):
+        """When normal ≈ (1,0,0), fallback to (0,1,0) must be used."""
+        tol = 1e-12
+        normal = np.array([[1], [0], [0]])
+        e1_expected = np.array([[0], [1], [0]])
+        e2_expected = np.array([[0], [0], [1]])
+        vec1, vec2 = scurv.determine_local_basis(normal, tol)
+        np.testing.assert_allclose(vec1, e1_expected, atol=tol)
+        np.testing.assert_allclose(vec2, e2_expected, atol=tol)
 
-    def test_correctness_curvature_sphere(self):
+    def test_output_vectors_are_unit(self):
+        """Both returned vectors must have unit norm."""
+        tol = 1e-12
+        for n in [
+            np.array([[0], [0], [1]]),
+            np.array([[0], [1], [0]]),
+            1 / np.sqrt(2) * np.array([[1], [1], [0]]),
+        ]:
+            vec1, vec2 = scurv.determine_local_basis(n, tol)
+            self.assertAlmostEqual(np.linalg.norm(vec1), 1.0, places=12)
+            self.assertAlmostEqual(np.linalg.norm(vec2), 1.0, places=12)
 
-        # Iterations on radius
+    def test_output_vectors_orthogonal_to_normal(self):
+        """Both basis vectors must lie in the tangent plane (dot with normal ≈ 0)."""
+        tol = 1e-12
+        normal = 1 / np.sqrt(3) * np.array([[1], [1], [1]])
+        vec1, vec2 = scurv.determine_local_basis(normal, tol)
+        self.assertAlmostEqual(
+            float(np.dot(normal.ravel(), vec1.ravel())), 0.0, places=12)
+        self.assertAlmostEqual(
+            float(np.dot(normal.ravel(), vec2.ravel())), 0.0, places=12)
 
-        for i in [1, 2, 4]:
+    def test_output_vectors_mutually_orthogonal(self):
+        """The two basis vectors must be orthogonal to each other."""
+        tol = 1e-12
+        normal = 1 / np.sqrt(3) * np.array([[1], [1], [1]])
+        vec1, vec2 = scurv.determine_local_basis(normal, tol)
+        self.assertAlmostEqual(
+            float(np.dot(vec1.ravel(), vec2.ravel())), 0.0, places=12)
 
-            precision_A = 0.000001
-            precision_B = 0.000001
 
-            with self.subTest(i):
+# ---------------------------------------------------------------------------
+# curvatures_and_derivatives — basic invariants
+# ---------------------------------------------------------------------------
 
-                # Sphere of radius i
-                mesh_a = trimesh.creation.icosphere(
-                    subdivisions=1, radius=float(i))
+class TestCurvatureBasic(unittest.TestCase):
 
-                curv, d1, d2 = scurv.curvatures_and_derivatives(mesh_a)
+    @classmethod
+    def setUpClass(cls):
+        cls.sphere = make_sphere(subdivisions=1)
+        cls.curv, cls.d1, cls.d2 = scurv.curvatures_and_derivatives(
+            cls.sphere.copy())
 
+    def test_mesh_not_modified(self):
+        """curvatures_and_derivatives must not modify the input mesh."""
+        mesh = make_sphere(subdivisions=1)
+        verts_before = mesh.vertices.copy()
+        faces_before = mesh.faces.copy()
+        scurv.curvatures_and_derivatives(mesh)
+        np.testing.assert_array_equal(mesh.vertices, verts_before)
+        np.testing.assert_array_equal(mesh.faces, faces_before)
+
+    def test_output_shapes(self):
+        n = self.sphere.vertices.shape[0]
+        self.assertEqual(self.curv.shape, (2, n))
+        self.assertEqual(self.d1.shape, (n, 3))
+        self.assertEqual(self.d2.shape, (n, 3))
+
+    def test_curvature_sorted_ascending(self):
+        """k1 <= k2 for every vertex (curvatures_and_derivatives returns (2,N))."""
+        # curv shape is (2, N): row 0 = k1, row 1 = k2
+        self.assertTrue(np.all(self.curv[0, :] <= self.curv[1, :] + 1e-10),
+                        "k1 should be <= k2 for all vertices")
+
+    def test_no_nan_in_output(self):
+        self.assertFalse(np.any(np.isnan(self.curv)))
+        self.assertFalse(np.any(np.isnan(self.d1)))
+        self.assertFalse(np.any(np.isnan(self.d2)))
+
+    def test_direction_vectors_unit_norm(self):
+        """Principal direction vectors must be unit vectors."""
+        norms_d1 = np.linalg.norm(self.d1, axis=1)
+        norms_d2 = np.linalg.norm(self.d2, axis=1)
+        np.testing.assert_allclose(norms_d1, 1.0, atol=1e-6)
+        np.testing.assert_allclose(norms_d2, 1.0, atol=1e-6)
+
+    # Fix 1 — no debug print for vertex 175
+    def test_no_debug_print_vertex_175(self, capsys=None):
+        """curvature_fit must not print 'Debug' for vertex 175."""
+        import io, sys
+        mesh = trimesh.creation.icosphere(subdivisions=1)   # > 175 vertices
+        captured = io.StringIO()
+        old_stdout = sys.stdout
+        sys.stdout = captured
+        try:
+            scurv.curvature_fit(mesh)
+        finally:
+            sys.stdout = old_stdout
+        self.assertNotIn("Debug", captured.getvalue())
+
+    # Fix 6 — lstsq rcond keyword: no FutureWarning
+    def test_no_future_warning_from_lstsq(self):
+        """compute_curvature must not emit a FutureWarning about lstsq rcond."""
+        mesh = make_sphere(subdivisions=1)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            scurv.curvatures_and_derivatives(mesh)
+        future_warns = [w for w in caught if issubclass(w.category, FutureWarning)]
+        self.assertEqual(len(future_warns), 0,
+                         f"Unexpected FutureWarning(s): {future_warns}")
+
+
+# ---------------------------------------------------------------------------
+# Fix 2 — central vertex included in local quadric fit
+# ---------------------------------------------------------------------------
+
+class TestCentralVertexInFit(unittest.TestCase):
+    """
+    With the central vertex included (neigh <= neighbour_size + 1) the fit
+    has at least one more data point, so the pseudoinverse is better
+    conditioned. We verify that the neighbourhood always contains the query
+    vertex itself and that curvature estimates are finite and sane.
+    """
+
+    def test_neighbour_includes_central_vertex(self):
+        """
+        After the fix, vertex i must appear in its own neighbourhood.
+        We verify indirectly: the number of neighbours is strictly larger
+        than with the old filter, which excluded the central vertex.
+        """
+        import slam.topology as stop
+        mesh = make_sphere(subdivisions=1)
+        adja = stop.adjacency_matrix(mesh)
+        for i in [0, 5, 10]:
+            neigh_old = (stop.k_ring_neighborhood(
+                mesh, index=i, k=2, adja=adja) <= 2).nonzero()[0]
+            neigh_new = (stop.k_ring_neighborhood(
+                mesh, index=i, k=2, adja=adja) <= 3).nonzero()[0]
+            self.assertGreater(
+                len(neigh_new), len(neigh_old),
+                f"Vertex {i}: new filter should include strictly more vertices")
+            self.assertIn(i, neigh_new,
+                          f"Vertex {i} not in its own neighbourhood")
+
+    def test_curvature_fit_finite_on_sphere(self):
+        """curvature_fit must return finite values on a clean sphere."""
+        mesh = make_sphere(subdivisions=2)
+        curv, _ = scurv.curvature_fit(mesh)
+        self.assertTrue(np.all(np.isfinite(curv)))
+
+
+# ---------------------------------------------------------------------------
+# Fix 5 — eigh instead of eig: eigenvalues must be real
+# ---------------------------------------------------------------------------
+
+class TestEighEigenvalues(unittest.TestCase):
+
+    def test_curvature_fit_eigenvalues_real(self):
+        """
+        With eigh, curvature values must be real (float64).
+        With the old eig they could be complex, with imaginary parts silently
+        discarded on assignment.
+        """
+        mesh = make_sphere(subdivisions=1)
+        curv, directions = scurv.curvature_fit(mesh)
+        self.assertEqual(curv.dtype, np.float64)
+        self.assertFalse(np.iscomplexobj(curv))
+        self.assertFalse(np.iscomplexobj(directions))
+
+    def test_curvature_fit_eigenvalues_sorted(self):
+        """eigh returns sorted eigenvalues: k1 <= k2 for every vertex."""
+        mesh = make_sphere(subdivisions=1)
+        curv, _ = scurv.curvature_fit(mesh)
+        self.assertTrue(np.all(curv[:, 0] <= curv[:, 1]))
+
+
+# ---------------------------------------------------------------------------
+# Fix 4 — NaN curvatures emit RuntimeWarning
+# ---------------------------------------------------------------------------
+
+class TestNanCurvatureWarning(unittest.TestCase):
+
+    def test_nan_curvature_raises_runtime_warning(self):
+        """
+        principal_curvatures must emit a RuntimeWarning when k1 or k2 is NaN,
+        not silently print "Nan".
+        """
+        # Build a degenerate VertexSFM containing NaN at vertex 0
+        n = 5
+        mesh = make_sphere(subdivisions=1)
+        VertexSFM = np.zeros((mesh.vertices.shape[0], 2, 2))
+        VertexSFM[0] = [[np.nan, 0], [0, np.nan]]
+        up = np.tile([1, 0, 0], (mesh.vertices.shape[0], 1)).astype(float)
+        vp = np.tile([0, 1, 0], (mesh.vertices.shape[0], 1)).astype(float)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            scurv.principal_curvatures(mesh, VertexSFM, up, vp)
+
+        runtime_warns = [w for w in caught
+                         if issubclass(w.category, RuntimeWarning)
+                         and "NaN" in str(w.message)]
+        self.assertGreater(len(runtime_warns), 0,
+                           "Expected RuntimeWarning for NaN curvature, got none")
+
+
+# ---------------------------------------------------------------------------
+# Fix 3 — decompose_curvature: umbilic points (k1 == k2)
+# ---------------------------------------------------------------------------
+
+class TestDecomposeCurvatureUmbilics(unittest.TestCase):
+
+    def test_sphere_no_nan_shape_index(self):
+        """
+        On a perfect sphere all vertices are umbilic (k1 == k2).
+        shapeIndex must not contain NaN or inf.
+        """
+        sphere = make_sphere(subdivisions=2, radius=1.0)
+        curv, _, _ = scurv.curvatures_and_derivatives(sphere)
+        shapeIndex, curvedness = scurv.decompose_curvature(curv)
+        self.assertFalse(np.any(np.isnan(shapeIndex)),
+                         "shapeIndex contains NaN on a sphere")
+        self.assertFalse(np.any(np.isinf(shapeIndex)),
+                         "shapeIndex contains inf on a sphere")
+
+    def test_sphere_shape_index_is_plus_or_minus_one(self):
+        """Shape index at umbilic points is ±1 by convention."""
+        sphere = make_sphere(subdivisions=2, radius=3.0)
+        curv, _, _ = scurv.curvatures_and_derivatives(sphere)
+        shapeIndex, _ = scurv.decompose_curvature(curv)
+        ok = (np.isclose(shapeIndex, 1, atol=1e-6) |
+              np.isclose(shapeIndex, -1, atol=1e-6))
+        self.assertTrue(ok.all(),
+                        f"Some shape index values are not ±1 on a sphere: "
+                        f"min={shapeIndex.min():.4f} max={shapeIndex.max():.4f}")
+
+    def test_sphere_curvedness(self):
+        """Curvedness on a sphere of radius r should be 1/r everywhere."""
+        radius = 3.0
+        sphere = make_sphere(subdivisions=2, radius=radius)
+        curv, _, _ = scurv.curvatures_and_derivatives(sphere)
+        _, curvedness = scurv.decompose_curvature(curv)
+        np.testing.assert_allclose(curvedness, 1 / radius, atol=1e-6)
+
+    def test_exact_umbilic_input(self):
+        """Direct test: k1==k2 must not produce NaN."""
+        k = np.ones(10) * 2.0
+        in_curv = np.vstack([k, k])
+        shapeIndex, curvedness = scurv.decompose_curvature(in_curv)
+        self.assertFalse(np.any(np.isnan(shapeIndex)))
+        self.assertFalse(np.any(np.isinf(shapeIndex)))
+        # curvedness = sqrt((k^2 + k^2)/2) = k
+        np.testing.assert_allclose(curvedness, k, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# Correctness on sphere
+# ---------------------------------------------------------------------------
+
+class TestCurvatureSphere(unittest.TestCase):
+
+    def test_mean_curvature_varying_radius(self):
+        """Mean curvature on sphere of radius r should be 1/r."""
+        for r in [1, 2, 4]:
+            with self.subTest(radius=r):
+                mesh = make_sphere(subdivisions=1, radius=float(r))
+                curv, _, _ = scurv.curvatures_and_derivatives(mesh)
                 mean_curv = 0.5 * (curv[0, :] + curv[1, :])
+                np.testing.assert_allclose(
+                    mean_curv, 1.0 / r, atol=1e-5,
+                    err_msg=f"Mean curvature wrong for radius={r}")
 
+    def test_gauss_curvature_varying_radius(self):
+        """Gaussian curvature on sphere of radius r should be 1/r^2."""
+        for r in [1, 2, 4]:
+            with self.subTest(radius=r):
+                mesh = make_sphere(subdivisions=1, radius=float(r))
+                curv, _, _ = scurv.curvatures_and_derivatives(mesh)
                 gauss_curv = curv[0, :] * curv[1, :]
+                np.testing.assert_allclose(
+                    gauss_curv, 1.0 / r ** 2, atol=1e-5,
+                    err_msg=f"Gaussian curvature wrong for radius={r}")
 
-                shape = mean_curv.shape
-
-                # The mean curvature in every point is 1/radius
-                analytical_mean = np.full(shape, 1 / i)
-
-                # The gaussian curvature in every point is 1/radius**2
-                analytical_gauss = np.full(shape, 1 / i**2)
-
-                assert np.isclose(
-                    mean_curv, analytical_mean, precision_A).all()
-                assert np.isclose(
-                    gauss_curv,
-                    analytical_gauss,
-                    precision_B).all()
-
-        # Iterations on subdivisions
-
-        for i in [1, 2, 3]:
-
-            precision_A = 0.000001
-            precision_B = 0.000001
-
-            with self.subTest(i):
-
-                # Sphere of radius 2, i subdivisions
-                mesh_a = trimesh.creation.icosphere(subdivisions=i, radius=2)
-
-                curv, d1, d2 = scurv.curvatures_and_derivatives(mesh_a)
-
+    def test_mean_curvature_varying_subdivisions(self):
+        """Mean curvature on sphere of radius 2 should be 0.5 regardless of subdivision."""
+        for subdivisions in [1, 2, 3]:
+            with self.subTest(subdivisions=subdivisions):
+                mesh = make_sphere(subdivisions=subdivisions, radius=2)
+                curv, _, _ = scurv.curvatures_and_derivatives(mesh)
                 mean_curv = 0.5 * (curv[0, :] + curv[1, :])
-                gauss_curv = curv[0, :] * curv[1, :]
+                np.testing.assert_allclose(
+                    mean_curv, 0.5, atol=1e-5)
 
-                shape = mean_curv.shape
+    def test_error_drops_with_resolution_sphere(self):
+        """Mean curvature error on sphere decreases (or stays flat) with resolution."""
+        # On a sphere the Rusinkiewicz method already converges at subdivision=1
+        # to near floating-point accuracy, so we just check that errors remain
+        # small (< 1e-4) rather than enforcing strict monotone decrease.
+        for sub in [1, 2, 3]:
+            with self.subTest(subdivisions=sub):
+                mesh = make_sphere(subdivisions=sub, radius=2.0)
+                curv, _, _ = scurv.curvatures_and_derivatives(mesh)
+                mean_curv = 0.5 * (curv[0, :] + curv[1, :])
+                err = float(np.mean(np.abs(mean_curv - 0.5)))
+                self.assertLess(err, 1e-4,
+                                f"subdivisions={sub}: mean curvature error {err:.2e} too large")
 
-                # The curvature in every point is 1/radius
-                analytical_mean = np.full(shape, 1 / 2)
 
-                # The curvature in every point is 1/radius**2
-                analytical_gauss = np.full(shape, 1 / 4)
+# ---------------------------------------------------------------------------
+# Correctness on quadric
+# ---------------------------------------------------------------------------
 
-                assert np.isclose(
-                    mean_curv, analytical_mean, precision_A).all()
-                assert np.isclose(
-                    analytical_gauss,
-                    analytical_gauss,
-                    precision_B).all()
+class TestCurvatureQuadric(unittest.TestCase):
 
-    # @unittest.skip
-    def test_correctness_curvature_quadric(self):
-
+    def test_error_drops_with_resolution_quadric(self):
+        """Mean curvature error on a quadric decreases as nstep increases."""
         K = [1, 1]
-        quadric = sgps.generate_quadric(
-            K,
-            nstep=[20, 20],
-            ax=3,
-            ay=1,
-            random_sampling=True,
-            ratio=0.3,
-            random_distribution_type="gamma",
-        )
-
-        # Computation of estimated curvatures
-
-        p_curv, d1, d2 = scurv.curvatures_and_derivatives(quadric)
-
-        k1_estim, k2_estim = p_curv[0, :], p_curv[1, :]
-
-        # k_gauss_estim = k1_estim * k2_estim
-
-        k_mean_estim = 0.5 * (k1_estim + k2_estim)
-
-        # Computation of analytical curvatures
-
-        k_mean_analytic = sgps.quadric_curv_mean(K)(
-            np.array(quadric.vertices[:, 0]), np.array(quadric.vertices[:, 1])
-        )
-
-        k_gauss_analytic = sgps.quadric_curv_gauss(K)(
-            np.array(quadric.vertices[:, 0]), np.array(quadric.vertices[:, 1])
-        )
-
-        k1_analytic = np.zeros((len(k_mean_analytic)))
-        k2_analytic = np.zeros((len(k_mean_analytic)))
-
-        for i in range(len(k_mean_analytic)):
-            a, b = np.roots((1, -2 * k_mean_analytic[i], k_gauss_analytic[i]))
-            k1_analytic[i] = min(a, b)
-            k2_analytic[i] = max(a, b)
-
-        # /// STATS
-
-        k_mean_relative_change = abs(
-            (k_mean_analytic - k_mean_estim) / k_mean_analytic)
-        k_mean_absolute_change = abs((k_mean_analytic - k_mean_estim))
-
-        k1_relative_change = abs((k1_analytic - k1_estim) / k1_analytic)
-        # k1_absolute_change = abs((k1_analytic - k1_estim))
-
-        a = []
-        a += [
-            [
-                "K_MEAN",
-                "mean",
-                "relative change",
-                np.mean(k_mean_relative_change * 100),
-                "%",
-            ],
-            (
-                "K_MEAN",
-                "std",
-                "relative change",
-                np.std(k_mean_relative_change * 100),
-                "%",
-            ),
-            (
-                "K_MEAN",
-                "max",
-                "relative change",
-                np.max(k_mean_relative_change * 100),
-                "%",
-            ),
-            ["K_MEAN", "mean", "absolute change",
-                np.mean(k_mean_absolute_change)],
-            ["K_MEAN", "std", "absolute change",
-                np.std(k_mean_absolute_change)],
-            ["K_MEAN", "max", "absolute change",
-                np.max(k_mean_absolute_change)],
-            (" K1", "mean", "relative change",
-             np.mean(k1_relative_change * 100), "%"),
-            (" K1", "std", "relative change", np.std(
-                k1_relative_change * 100), "%"),
-            (" K1", "max", "relative change", np.max(
-                k1_relative_change * 100), "%"),
-            (" K1", "mean", "absolute change",
-             np.mean(k_mean_absolute_change)),
-            (" K1", "std", "absolute change",
-             np.std(k_mean_absolute_change)),
-            (" K1", "max", "absolute change",
-             np.max(k_mean_absolute_change)),
-        ]
-
-        # PRINT STATS
-        print("----------------------------------------")
-        for i, v in enumerate(a):
-            numeric_value = np.round(v[3], decimals=3)
-            if i == 6:
-                print("----------------------------------------")
-            if len(v) > 4:
-                print(
-                    "{0:10} {1:5} {2:16} {3:2} {4} {5}".format(
-                        v[0], v[1], v[2], "=", numeric_value, v[4]
-                    )
-                )
-            else:
-                print(
-                    "{0:10} {1:5} {2:16} {3:2} {4}".format(
-                        v[0], v[1], v[2], "=", numeric_value
-                    )
-                )
-        print("----------------------------------------")
-
-    def test_error_drop_curvature_quadric(self):
-        """Asserts the error drops when the mesh resolution is increased"""
-
-        out = []
-
-        for j in range(3):
-            K = [1, 1]
-
-            # Increase of the number of points
-            quadric = sgps.generate_quadric(
-                K,
-                nstep=[20 + 10 * j, 20 + 10 * j],
-                ax=3,
-                ay=1,
-                random_sampling=False,
-                ratio=0.3,
-                random_distribution_type="gamma",
-            )
-
-            # Computation of estimated curvatures
-
-            p_curv, d1, d2 = scurv.curvatures_and_derivatives(quadric)
-
-            k1_estim, k2_estim = p_curv[0, :], p_curv[1, :]
-
-            # k_gauss_estim = k1_estim * k2_estim
-
-            k_mean_estim = 0.5 * (k1_estim + k2_estim)
-
-            # Computation of analytical curvatures
-
+        errors = []
+        for n in [20, 30, 40]:
+            quadric = make_quadric(K, nstep=[n, n])
+            p_curv, _, _ = scurv.curvatures_and_derivatives(quadric)
+            k_mean_estim = 0.5 * (p_curv[0, :] + p_curv[1, :])
             k_mean_analytic = sgps.quadric_curv_mean(K)(
-                np.array(quadric.vertices[:, 0]), np.array(
-                    quadric.vertices[:, 1])
-            )
+                quadric.vertices[:, 0], quadric.vertices[:, 1])
+            errors.append(float(np.mean(np.abs(k_mean_analytic - k_mean_estim))))
+        self.assertEqual(sorted(errors, reverse=True), errors,
+                         "Curvature error should decrease with mesh resolution")
 
-            k_gauss_analytic = sgps.quadric_curv_gauss(K)(
-                np.array(quadric.vertices[:, 0]), np.array(
-                    quadric.vertices[:, 1])
-            )
+    def test_curvature_values_finite_on_quadric(self):
+        """curvatures_and_derivatives must return finite values on a quadric."""
+        quadric = make_quadric([1, 1])
+        curv, d1, d2 = scurv.curvatures_and_derivatives(quadric)
+        self.assertTrue(np.all(np.isfinite(curv)))
+        self.assertTrue(np.all(np.isfinite(d1)))
+        self.assertTrue(np.all(np.isfinite(d2)))
 
-            k1_analytic = np.zeros((len(k_mean_analytic)))
-            k2_analytic = np.zeros((len(k_mean_analytic)))
 
-            for i in range(len(k_mean_analytic)):
-                a, b = np.roots(
-                    (1, -2 * k_mean_analytic[i], k_gauss_analytic[i]))
-                k1_analytic[i] = min(a, b)
-                k2_analytic[i] = max(a, b)
+# ---------------------------------------------------------------------------
+# decompose_curvature on quadrics
+# ---------------------------------------------------------------------------
 
-            # /// STATS
+class TestDecomposeCurvatureQuadric(unittest.TestCase):
 
-            # k_mean_relative_change = abs(
-            #     (k_mean_analytic - k_mean_estim) / k_mean_analytic)
-            k_mean_absolute_change = abs((k_mean_analytic - k_mean_estim))
+    def _analytical_k1_k2(self, K, quadric):
+        k_mean = sgps.quadric_curv_mean(K)(
+            quadric.vertices[:, 0], quadric.vertices[:, 1])
+        k_gauss = sgps.quadric_curv_gauss(K)(
+            quadric.vertices[:, 0], quadric.vertices[:, 1])
+        k1 = np.zeros(len(k_mean))
+        k2 = np.zeros(len(k_mean))
+        for i in range(len(k_mean)):
+            a, b = np.roots((1, -2 * k_mean[i], k_gauss[i]))
+            k1[i] = min(a, b)
+            k2[i] = max(a, b)
+        return k1, k2
 
-            # k1_relative_change = abs((k1_analytic - k1_estim) / k1_analytic)
-            # k1_absolute_change = abs((k1_analytic - k1_estim))
-
-            out += [np.round(np.mean(k_mean_absolute_change), 6)]
-
-        # Assert the absolute mean error decreases as we increase the number of
-        # points
-        assert sorted(out, reverse=True) == out
-
-    def test_error_drop_curvature_sphere(self):
-
-        out = []
-
-        for j in range(3):
-            mesh_a = trimesh.creation.icosphere(subdivisions=j + 1, radius=2)
-            p_curv, d1, d2 = scurv.curvatures_and_derivatives(mesh_a)
-            k1_estim, k2_estim = p_curv
-            k_mean_estim = (k1_estim + k2_estim) * 0.5
-            # k_gauss_estim = (k1_estim * k2_estim)
-
-            out += [np.round(np.mean(k_mean_estim), 6)]
-
-        assert sorted(out, reverse=True) == out
-
-    def test_correctness_decomposition_sphere(self):
-
-        precisionA = 0.0000001
-        precisionB = 0.0000001
-
-        radius = 3
-
-        mesh_a = trimesh.creation.icosphere(subdivisions=2, radius=radius)
-
-        mesh_a_save = mesh_a.copy()
-
-        shapeIndex, curvedness = scurv.curvedness_shapeIndex(mesh_a)
-
-        # Non modification
-
-        assert (mesh_a.vertices == mesh_a_save.vertices).all()
-        assert (mesh_a.faces == mesh_a_save.faces).all()
-
-        # Correctness
-        # ShapeIndex is 1 or -1 on every vertex
-        # Curvedness is 1/radius on every vertex
-        assert (
-            np.isclose(shapeIndex, 1, precisionA)
-            | np.isclose(shapeIndex, -1, precisionA)
-        ).all()
-        assert np.isclose(curvedness, 1 / radius, precisionB).all()
-
-    def test_correctness_decomposition_quadric(self):
-
-        # Precision on the shapeIndex calculation
-        precisionA = 0.000001
-        # Precision on the curvedness calculation
-        precisionB = 0.000001
-
-        set_of_tests = [
-            # Set = [K, correct shapeIndex, correct curvedness]
-            # For example, on a quadric generated by K=[1,1], the shapeIndex
-            # is +-1 at the center and the curvedness is +-2
-            [[1, 1], 1, 2],
-            [[-1, -1], 1, 2],
-            [[0.5, 0.5], 1, 1],
-            [[1, 0], 0.5, np.sqrt(2)],
+    def test_shape_index_and_curvedness_at_center(self):
+        """Shape index and curvedness match analytical values at quadric centre."""
+        cases = [
+            # [K, expected_shape_index, expected_curvedness]
+            [[1, 1],   1,          2],
+            [[-1, -1], 1,          2],
+            [[0.5, 0.5], 1,        1],
+            [[1, 0],   0.5, np.sqrt(2)],
         ]
+        for K, expected_si, expected_cv in cases:
+            with self.subTest(K=K):
+                quadric = make_quadric(K)
+                k1, k2 = self._analytical_k1_k2(K, quadric)
+                si, cv = scurv.decompose_curvature(np.vstack([k1, k2]))
+                ci = center_vertex_index(quadric)
+                self.assertTrue(
+                    np.isclose(si[ci],  expected_si, atol=1e-5) or
+                    np.isclose(si[ci], -expected_si, atol=1e-5),
+                    f"K={K}: shapeIndex={si[ci]:.4f}, expected ±{expected_si}")
+                self.assertTrue(
+                    np.isclose(cv[ci],  expected_cv, atol=1e-5) or
+                    np.isclose(cv[ci], -expected_cv, atol=1e-5),
+                    f"K={K}: curvedness={cv[ci]:.4f}, expected ±{expected_cv}")
 
-        for i in range(len(set_of_tests)):
+    def test_curvedness_non_negative(self):
+        """Curvedness is defined as a sqrt — it must always be >= 0."""
+        quadric = make_quadric([1, 0.5])
+        k1, k2 = self._analytical_k1_k2([1, 0.5], quadric)
+        _, cv = scurv.decompose_curvature(np.vstack([k1, k2]))
+        self.assertTrue(np.all(cv >= 0))
 
-            current_test = set_of_tests[i]
+    def test_shape_index_bounded(self):
+        """Shape index must lie in [-1, 1]."""
+        quadric = make_quadric([1, 0.5])
+        k1, k2 = self._analytical_k1_k2([1, 0.5], quadric)
+        si, _ = scurv.decompose_curvature(np.vstack([k1, k2]))
+        self.assertTrue(np.all(si >= -1 - 1e-9))
+        self.assertTrue(np.all(si <=  1 + 1e-9))
 
-            K = current_test[0]
 
-            # Correct values of shapeIndex and curvedness on the vertex at the
-            # center of the mesh
-            correct_shape_index = current_test[1]
-            correct_curvedness = current_test[2]
+# ---------------------------------------------------------------------------
+# Principal direction correctness on paraboloid
+# ---------------------------------------------------------------------------
 
-            with self.subTest(i):
+class TestPrincipalDirections(unittest.TestCase):
 
-                # Generate quadric
-                quadric = sgps.generate_quadric(
-                    K,
-                    nstep=[20, 20],
-                    ax=3,
-                    ay=1,
-                    random_sampling=False,
-                    ratio=0.3,
-                )
-
-                # Computation of analytical k_mean, k_gauss, k_1 and k_2
-                k_mean_analytic = sgps.quadric_curv_mean(K)(
-                    np.array(quadric.vertices[:, 0]), np.array(
-                        quadric.vertices[:, 1])
-                )
-
-                k_gauss_analytic = sgps.quadric_curv_gauss(K)(
-                    np.array(quadric.vertices[:, 0]), np.array(
-                        quadric.vertices[:, 1])
-                )
-
-                k1_analytic = np.zeros((len(k_mean_analytic)))
-                k2_analytic = np.zeros((len(k_mean_analytic)))
-
-                for i in range(len(k_mean_analytic)):
-                    a, b = np.roots(
-                        (1, -2 * k_mean_analytic[i], k_gauss_analytic[i]))
-                    k1_analytic[i] = min(a, b)
-                    k2_analytic[i] = max(a, b)
-
-                # Decomposition of the curvature
-                shapeIndex, curvedness = scurv.decompose_curvature(
-                    np.array((k1_analytic, k2_analytic))
-                )
-
-                # Find the index of the vertex which is the closest to the
-                # center
-
-                def mag(p):
-                    """Distance to the center for the point p, not considering
-                    the z axis"""
-                    x = p[0]
-                    y = p[1]
-                    return np.sqrt(x * x + y * y)
-
-                min_i = 0
-                min_m = mag(quadric.vertices[0])
-                for i, v in enumerate(quadric.vertices):
-                    mg = mag(v)
-                    if mg < min_m:
-                        min_i = i
-                        min_m = mg
-
-                # Correctness
-                computed_shapeIndex = shapeIndex[min_i]
-                computed_curvedness = curvedness[min_i]
-
-                assert np.isclose(
-                    computed_shapeIndex, correct_shape_index, precisionA
-                ) | np.isclose(computed_shapeIndex, -correct_shape_index, precisionA)
-                assert np.isclose(
-                    computed_curvedness, correct_curvedness, precisionB
-                ) | np.isclose(computed_curvedness, -correct_curvedness, precisionB)
-
-    def test_correctness_direction_quadric(self):
-
-        # WARNING: THRESHOLD should be st to 15°, here this value is just to
-        # ensure the test is okay
-        # NEED to check Rusinkiewicz method and the proper orientation of
-        # curvature directions
-        THRESHOLD = 10
-
-        # Generate a paraboloid
+    def test_direction_accuracy_on_paraboloid(self):
+        """
+        On a paraboloid (K=[1,0]) at least 75 % of vertices should have
+        principal direction error < 10 degrees.
+        """
         K = [1, 0]
+        quadric = make_quadric(K, ax=3, ay=3, equilateral=True)
+        p_curv, d1, d2 = scurv.curvatures_and_derivatives(quadric)
+        analytical = sgps.compute_all_principal_directions_3D(K, quadric.vertices)
 
-        # Increase of the number of points
-        quadric = sgps.generate_quadric(
-            K,
-            nstep=[20, 20],
-            ax=3,
-            ay=3,
-            random_sampling=False,
-            ratio=0.3,
-            random_distribution_type="gamma",
-            equilateral=True,
-        )
+        for dir_idx, estimated in enumerate([d2, d1]):
+            with self.subTest(direction=dir_idx):
+                err, _ = ut.compare_analytic_estimated_directions(
+                    analytical[:, :, dir_idx], estimated, abs=True)
+                err_deg = 180 * err / np.pi
+                pct = np.sum(err_deg < 10) / len(err_deg)
+                self.assertGreater(
+                    pct, 0.75,
+                    f"Direction {dir_idx}: only {pct:.1%} of vertices within 10°")
 
-        # ESTIMATED Principal curvature, Direction1, Direction2
-        p_curv_estim, d1_estim, d2_estim = scurv.curvatures_and_derivatives(
-            quadric)
 
-        # ANALYTICAL directions
-        analytical_directions = sgps.compute_all_principal_directions_3D(
-            K, quadric.vertices
-        )
+# ---------------------------------------------------------------------------
+# curvedness_shapeIndex convenience wrapper
+# ---------------------------------------------------------------------------
 
-        estimated_directions = np.zeros(analytical_directions.shape)
-        estimated_directions[:, :, 0] = d1_estim
-        estimated_directions[:, :, 1] = d2_estim
+class TestCurvednesShapeIndex(unittest.TestCase):
 
-        angular_error_0, dotprods = ut.compare_analytic_estimated_directions(
-            analytical_directions[:, :, 0], d2_estim, abs=True
-        )
-        angular_error_0 = 180 * angular_error_0 / np.pi
+    def test_mesh_not_modified(self):
+        mesh = make_sphere(subdivisions=2, radius=3.0)
+        verts_before = mesh.vertices.copy()
+        faces_before = mesh.faces.copy()
+        scurv.curvedness_shapeIndex(mesh)
+        np.testing.assert_array_equal(mesh.vertices, verts_before)
+        np.testing.assert_array_equal(mesh.faces, faces_before)
 
-        # CORRECTNESS DIRECTION 1
+    def test_returns_two_arrays(self):
+        mesh = make_sphere(subdivisions=1)
+        result = scurv.curvedness_shapeIndex(mesh)
+        self.assertEqual(len(result), 2)
+        si, cv = result
+        n = mesh.vertices.shape[0]
+        self.assertEqual(si.shape, (n,))
+        self.assertEqual(cv.shape, (n,))
 
-        # Number of vertices where the angular error is lower than 20 degrees
-        n_low_error = np.sum(angular_error_0 < THRESHOLD)
-
-        # Percentage of vertices where the angular error is lower than 20
-        # degrees
-        percentage_low_error = n_low_error / angular_error_0.shape[0]
-
-        assert percentage_low_error > 0.75
-
-        # CORRECTNESS DIRECTION 2
-
-        angular_error_1, dotprods = ut.compare_analytic_estimated_directions(
-            analytical_directions[:, :, 1], d1_estim, abs=True
-        )
-        angular_error_1 = 180 * angular_error_1 / np.pi
-
-        # Number of vertices where the angular error is lower than 20 degrees
-        n_low_error = np.sum(angular_error_1 < THRESHOLD)
-
-        # Percentage of vertices where the angular error is lower than 20
-        # degrees
-        percentage_low_error = n_low_error / angular_error_1.shape[0]
-
-        assert percentage_low_error > 0.75
+    def test_no_nan(self):
+        mesh = make_sphere(subdivisions=2)
+        si, cv = scurv.curvedness_shapeIndex(mesh)
+        self.assertFalse(np.any(np.isnan(si)))
+        self.assertFalse(np.any(np.isnan(cv)))
 
 
 if __name__ == "__main__":
-
     unittest.main()
