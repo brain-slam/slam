@@ -128,6 +128,18 @@
       
   <section id="module-slam.topology">
 <span id="slam-topology"></span><h1>slam.topology<a class="headerlink" href="#module-slam.topology" title="Link to this heading">¶</a></h1>
+<p>Topology utilities for triangular surface meshes.</p>
+<p>Provides tools for analysing and modifying the topological structure of meshes:</p>
+<ul class="simple">
+<li><p>Mesh boundary detection and ordering (<code class="docutils literal notranslate"><span class="pre">mesh_boundary</span></code>).</p></li>
+<li><p>Hole-filling / closing (<code class="docutils literal notranslate"><span class="pre">close_mesh</span></code>).</p></li>
+<li><p>Face/vertex erosion along boundaries (<code class="docutils literal notranslate"><span class="pre">remove_mesh_boundary_faces</span></code>).</p></li>
+<li><p>Region cutting and boundary extraction (<code class="docutils literal notranslate"><span class="pre">cut_mesh</span></code>, <code class="docutils literal notranslate"><span class="pre">texture_boundary</span></code>).</p></li>
+<li><p>k-ring neighbourhood computation (<code class="docutils literal notranslate"><span class="pre">k_ring_neighborhood</span></code>).</p></li>
+<li><p>Broken vertex detection (<code class="docutils literal notranslate"><span class="pre">find_broken_vertices</span></code>).</p></li>
+<li><p>Morphological closing of binary vertex masks
+(<code class="docutils literal notranslate"><span class="pre">texture_morphological_closing</span></code>).</p></li>
+</ul>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>

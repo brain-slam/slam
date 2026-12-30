@@ -15,6 +15,7 @@
       compute_principal_directions
       compute_weingarten_map
       generate_ellipsiod
+      generate_ellipsoid
       generate_hinge
       generate_paraboloid_regular
       generate_quadric

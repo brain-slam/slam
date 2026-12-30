@@ -72,7 +72,10 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">slam.vertex_voronoi</a></li>
+<li><a class="reference internal" href="#">slam.vertex_voronoi</a><ul>
+<li><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +111,10 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">slam.vertex_voronoi</a></li>
+<li><a class="reference internal" href="#">slam.vertex_voronoi</a><ul>
+<li><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,14 +134,21 @@
       
   <section id="module-slam.vertex_voronoi">
 <span id="slam-vertex-voronoi"></span><h1>slam.vertex_voronoi<a class="headerlink" href="#module-slam.vertex_voronoi" title="Link to this heading">¶</a></h1>
+<p>Vertex Voronoi area computation for triangular meshes.</p>
+<section id="reference">
+<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading">¶</a></h2>
+<p>Meyer, M., Desbrun, M., Schröder, P., &amp; Barr, A. (2002).
+Discrete differential-geometry operators for triangulated 2-manifolds.
+<em>Visualization and Mathematics</em>, 1–26.</p>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">vertex_voronoi</span></code>(mesh)</p></td>
-<td><p>Implemented by Guillaume Auzias, Maxime Dieudonné and Lucile Hashimoto Compute vertex voronoi of a mesh as described in Meyer, M., Desbrun, M., Schroder, P., Barr, A.</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">vertex_voronoi</span></code>(mesh[, verbose])</p></td>
+<td><p>Compute the Voronoi area of each vertex of a triangular mesh.</p></td>
 </tr>
 </tbody>
 </table>
+</section>
 </section>
 
 

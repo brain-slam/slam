@@ -73,7 +73,7 @@
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
 <li><a class="reference internal" href="#">slam.texture</a><ul>
-<li><a class="reference internal" href="#github-com-gauzias-slam">github.com/gauzias/slam</a></li>
+<li><a class="reference internal" href="#typical-usage">Typical usage</a></li>
 </ul>
 </li>
 </ul>
@@ -112,7 +112,7 @@
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
 <li><a class="reference internal" href="#">slam.texture</a><ul>
-<li><a class="reference internal" href="#github-com-gauzias-slam">github.com/gauzias/slam</a></li>
+<li><a class="reference internal" href="#typical-usage">Typical usage</a></li>
 </ul>
 </li>
 </ul>
@@ -134,14 +134,27 @@
       
   <section id="module-slam.texture">
 <span id="slam-texture"></span><h1>slam.texture<a class="headerlink" href="#module-slam.texture" title="Link to this heading">¶</a></h1>
-<section id="github-com-gauzias-slam">
-<h2>github.com/gauzias/slam<a class="headerlink" href="#github-com-gauzias-slam" title="Link to this heading">¶</a></h2>
-<p>definition of the Texture class</p>
+<p>Texture representation for surface meshes.</p>
+<p>A <code class="xref py py-class docutils literal notranslate"><span class="pre">TextureND</span></code> stores one or more scalar (or vector) maps defined at
+every vertex of a mesh.  The underlying data array has shape
+<code class="docutils literal notranslate"><span class="pre">(n_textures,</span> <span class="pre">n_vertices)</span></code> for 1-D textures and
+<code class="docutils literal notranslate"><span class="pre">(n_textures,</span> <span class="pre">n_vertices,</span> <span class="pre">k)</span></code> for k-D textures.</p>
+<section id="typical-usage">
+<h2>Typical usage<a class="headerlink" href="#typical-usage" title="Link to this heading">¶</a></h2>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">slam.texture</span><span class="w"> </span><span class="kn">import</span> <span class="n">TextureND</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tex</span> <span class="o">=</span> <span class="n">TextureND</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tex</span><span class="o">.</span><span class="n">shape</span>
+<span class="go">(1, 10)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tex</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">tex</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+<span class="go">(0.0, 9.0)</span>
+</pre></div>
+</div>
 <p class="rubric">Classes</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">TextureND</span></code>([darray, process, metadata])</p></td>
-<td><p></p></td>
+<td><p>Texture data for a surface mesh.</p></td>
 </tr>
 </tbody>
 </table>

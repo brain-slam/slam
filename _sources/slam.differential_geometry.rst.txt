@@ -4,6 +4,12 @@
 .. automodule:: slam.differential_geometry
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      solver_tolerance
+   
    .. rubric:: Functions
 
    .. autosummary::

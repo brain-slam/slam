@@ -12,3 +12,9 @@
       local_gdist_matrix
       shortest_path
    
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      MeshGeodesicSolver
+   

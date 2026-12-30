@@ -128,27 +128,26 @@
       
   <section id="module-slam.plot">
 <span id="slam-plot"></span><h1>slam.plot<a class="headerlink" href="#module-slam.plot" title="Link to this heading">¶</a></h1>
-<p>plots.py</p>
-<p>Centralized functions for plotting and figures.</p>
-<p>Authors: Zoë LAFFITTE, Guillaume Auzias
-Date: 2026</p>
+<p>plot.py</p>
+<p>Centralised functions for 3-D mesh and graph visualisation using Plotly.</p>
+<p>Authors: Zoë Laffitte, Guillaume Auzias</p>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coords_outward_shift</span></code>(vertex_indices, mesh[, ...])</p></td>
-<td><p></p></td>
+<td><p>Shift mesh vertex coordinates outward along vertex normals.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">plot_graph</span></code>(graph[, coords_attribute, text, fig])</p></td>
-<td><p></p></td>
+<td><p>Plot a NetworkX graph in 3-D using pre-computed node coordinates.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">plot_graph_on_mesh</span></code>(graph, mesh[, ...])</p></td>
-<td><p></p></td>
+<td><p>Overlay a NetworkX graph on a 3-D mesh figure.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">plot_mesh</span></code>(mesh_data[, intensity_data, ...])</p></td>
-<td><p>Creates a 3D projection of a mesh, with or without intensity data.</p></td>
+<td><p>Create a 3-D Plotly figure of a triangular mesh.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">plot_points</span></code>(points[, text])</p></td>
-<td><p>Creates a 3D trace for a Plotly figure with customizable options.</p></td>
+<td><p>Create a 3-D scatter trace for a Plotly figure.</p></td>
 </tr>
 </tbody>
 </table>

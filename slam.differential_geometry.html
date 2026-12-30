@@ -72,7 +72,10 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">slam.differential_geometry</a></li>
+<li><a class="reference internal" href="#">slam.differential_geometry</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +111,10 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">slam.differential_geometry</a></li>
+<li><a class="reference internal" href="#">slam.differential_geometry</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,44 +134,67 @@
       
   <section id="module-slam.differential_geometry">
 <span id="slam-differential-geometry"></span><h1>slam.differential_geometry<a class="headerlink" href="#module-slam.differential_geometry" title="Link to this heading">¶</a></h1>
+<p>Differential geometry tools for triangular meshes.</p>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<p>compute_mesh_weights       : cotangent / mean-value / authalic weight matrix
+compute_mesh_laplacian     : FEM / conformal Laplace-Beltrami operator
+mesh_laplacian_eigenvectors: first k non-trivial eigenvectors
+laplacian_mesh_smoothing   : heat-equation smoothing of mesh vertices
+laplacian_texture_smoothing: heat-equation smoothing of a scalar texture
+laplacian_smoothing        : low-level iterative solver (vertices or texture)
+triangle_gradient          : per-triangle gradient (slow; prefer gradient_fast)
+gradient                   : per-vertex gradient (slow; prefer gradient_fast)
+gradient_fast              : vectorised per-vertex gradient
+norm_gradient              : L2 norm of gradient_fast output
+cross_product              : vectorised cross product helper</p>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">solver_tolerance</span></code></p></td>
+<td><p>tolerance for the lgmres iterative solver</p></td>
+</tr>
+</tbody>
+</table>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_mesh_laplacian</span></code>(mesh[, weights, ...])</p></td>
-<td><p>compute laplacian of a mesh see compute_mesh_weight for details :param mesh: :param weights: :param fem_b: :param lap_type: :return:</p></td>
+<td><p>Compute the Laplace-Beltrami operator of <em>mesh</em>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_mesh_weights</span></code>(mesh[, weight_type, ...])</p></td>
-<td><p>compute a weight matrix W is sparse weight matrix and W(i,j) = 0 is vertex i and vertex j are not connected in the mesh.</p></td>
+<td><p>Compute a sparse weight matrix for the mesh.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">cross_product</span></code>(vec1, vec2)</p></td>
-<td><p></p></td>
+<td><p>Vectorised cross product for arrays of shape (N, 3).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">gradient</span></code>(mesh, texture_array)</p></td>
-<td><p>Compute gradient on a triangular mesh with a scalar function.</p></td>
+<td><p>Compute per-vertex gradient by averaging over incident triangles.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">gradient_fast</span></code>(mesh, texture_array)</p></td>
-<td><p>Compute gradient on a triangular mesh with a scalar function.</p></td>
+<td><p>Vectorised per-vertex gradient of a scalar texture.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">laplacian_mesh_smoothing</span></code>(mesh, nb_iter, dt)</p></td>
-<td><p>smoothing the mesh by solving the heat equation using fem Laplacian ADD REF :param mesh: :param nb_iter: :param dt: :return:</p></td>
+<td><p>Smooth mesh vertices by solving the heat equation with the FEM Laplacian.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">laplacian_smoothing</span></code>(texture_data, lap, ...)</p></td>
-<td><p>sub-function for smoothing using fem Laplacian :param texture_data: :param lap: :param lap_b: :param nb_iter: :param dt: :return:</p></td>
+<td><p>Implicit-Euler iterative smoother (vertices or scalar texture).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">laplacian_texture_smoothing</span></code>(mesh, tex, ...)</p></td>
-<td><p>smoothing the texture by solving the heat equation using fem Laplacian :param mesh: :param tex: :param nb_iter: :param dt: :return:</p></td>
+<td><p>Smooth a scalar texture by solving the heat equation with the FEM Laplacian.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">mesh_laplacian_eigenvectors</span></code>(mesh[, nb_vectors])</p></td>
-<td><p>compute the nb_vectors first non-null eigenvectors of the graph Laplacian</p></td>
+<td><p>Return the first <em>nb_vectors</em> non-trivial eigenvectors of the FEM Laplace-Beltrami operator of <em>mesh</em>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">norm_gradient</span></code>(mesh, texture_array)</p></td>
-<td><p>Compute the norm of a vertex Gradient on vertex first version author: Guillaume Vicaigne (Internship 2018) :param mesh: Triangular mesh :param texture_array: Scalar function on Vertices, numpy array :return: Gradient's Norm</p></td>
+<td><p>Compute the L2 norm of the per-vertex gradient.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">triangle_gradient</span></code>(mesh, texture_array)</p></td>
-<td><p>Compute gradient on a triangular mesh with a scalar function.</p></td>
+<td><p>Compute per-triangle gradient (Python loop; slow for large meshes).</p></td>
 </tr>
 </tbody>
 </table>
+</section>
 </section>
 
 

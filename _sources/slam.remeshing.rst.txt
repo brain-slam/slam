@@ -4,6 +4,12 @@
 .. automodule:: slam.remeshing
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      SPHERE_CHECK_TOL
+   
    .. rubric:: Functions
 
    .. autosummary::

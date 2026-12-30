@@ -1,9 +1,19 @@
 """
 .. _example_topology:
 
-===================================
-Show topology manipulation tools in slam
-===================================
+=====================================
+Topology manipulation in slam
+=====================================
+
+This example demonstrates slam's topology utilities:
+
+1. Mesh boundary detection on an open (saddle) mesh.
+2. Boundary erosion with :func:`remove_mesh_boundary_faces`.
+3. Texture-region boundary extraction with :func:`texture_boundary`.
+4. Mesh cutting with :func:`cut_mesh`.
+5. Hole filling with :func:`close_mesh`.
+6. Broken-vertex detection with :func:`find_broken_vertices`.
+7. Visualisation with Plotly.
 """
 
 # Authors: Guillaume Auzias <guillaume.auzias@univ-amu.fr>
@@ -11,265 +21,163 @@ Show topology manipulation tools in slam
 # License: MIT
 # sphinx_gallery_thumbnail_number = 2
 
+# %%
 ###############################################################################
-# importation of slam modules
+# Part 1 – Open mesh: boundary detection
+###############################################################################
+import numpy as np
+import plotly.graph_objects as go
+
 import slam.io as sio
 import slam.topology as stop
 import slam.generate_parametric_surfaces as sps
-import numpy as np
-
-
-###############################################################################
-# here is how to get the vertices that define the boundary of an open mesh
-K = [-1, -1]
-open_mesh = sps.generate_quadric(K, nstep=[5, 5])
-
-###############################################################################
-# Identify the vertices lying on the boundary of the mesh and order
-# them to get a path traveling across boundary vertices
-# The output is a list of potentially more than one boudaries
-# depending on the topology of the input mesh.
-# Here the mesh has a single boundary
-open_mesh_boundary = stop.mesh_boundary(open_mesh)
-print(open_mesh_boundary)
-
-###############################################################################
-# erode the mesh by removing the faces having 3 vertices on the boundary
-eroded_mesh = stop.remove_mesh_boundary_faces(open_mesh, face_vertex_number=1)
-
-###############################################################################
-# here is how to get the vertices that define the boundary of
-# a texture on a mesh
-# Let us first load example data
-mesh = sio.load_mesh("../examples/data/example_mesh.gii")
-# rotate the mesh for better visualization
-transfo_flip = np.array(
-    [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1]])
-mesh.apply_transform(transfo_flip)
-
-# Load the example texture and compute its boundary
-tex_parcel = sio.load_texture("../examples/data/example_texture_parcel.gii")
-texture_bound = stop.texture_boundary(mesh, tex_parcel.darray[0], 20)
-
-###############################################################################
-# ================= cut_mesh =================
-# Cut he mesh into subparts corresponding to the different values in
-# the texture tex_parcel
-parc_u = np.unique(tex_parcel.darray[0])
-print(
-    "Here the texture contains {0} different values: {1}" "".format(
-        len(parc_u), parc_u)
-)
-
-###############################################################################
-# Let us cut the mesh
-sub_meshes, sub_tex, sub_corresp = stop.cut_mesh(mesh, tex_parcel.darray[0])
-# The output submeshes are ordered following texture values
-# The second output of cut_mesh gives the texture value corresponding to
-# each submesh
-print(
-    "Corresponding texture values are given by" " the second ouput: {}".format(
-        sub_tex)
-)
-
-# The respective indices of the vertices of each submesh in the original
-# mesh before the cut is given by the third output:
-print(sub_corresp)
-
-###############################################################################
-# ================= close_mesh =================
-# close the largest submesh
-cuted_mesh = sub_meshes[-1]
-mesh_closed, nb_verts_added = stop.close_mesh(cuted_mesh)
-
-# The closed mesh is watertight while before closing if was not
-print(mesh.is_watertight)
-print(mesh_closed.is_watertight)
-
-
-print('close mesh')
-broken_vertices_mesh_closed = stop.find_broken_vertices(mesh_closed)
-print(np.count_nonzero(broken_vertices_mesh_closed))
-print('open mesh')
-broken_vertices_open_mesh = stop.find_broken_vertices(open_mesh)
-print(np.count_nonzero(broken_vertices_open_mesh))
-
-#############################################################################
-# VISUALIZATION USING plotly
-#############################################################################
-
 import slam.plot as splt
 
+# Saddle mesh — open (not watertight)
+K = [-1, -1]
+open_mesh = sps.generate_quadric(K, nstep=[5, 5])
+print(f"Open mesh: {open_mesh.vertices.shape[0]} vertices, "
+      f"{open_mesh.faces.shape[0]} faces, watertight={open_mesh.is_watertight}")
 
-# Plot Mean Curvature
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = open_mesh.vertices
-mesh_data['faces'] = open_mesh.faces
-mesh_data['title'] = 'Open Mesh'
-intensity_data = None
+open_mesh_boundary = stop.mesh_boundary(open_mesh)
+print(f"Number of boundary loops  : {len(open_mesh_boundary)}")
+print(f"Boundary vertex count     : {[len(b) for b in open_mesh_boundary]}")
+
+# %%
+###############################################################################
+# Part 2 – Boundary erosion
+###############################################################################
+eroded_mesh = stop.remove_mesh_boundary_faces(open_mesh, face_vertex_number=1)
+print(f"\nEroded mesh: {eroded_mesh.faces.shape[0]} faces "
+      f"(removed {open_mesh.faces.shape[0] - eroded_mesh.faces.shape[0]} "
+      f"boundary faces)")
+
+# %%
+###############################################################################
+# Part 3 – Texture boundary on a cortical mesh
+###############################################################################
+mesh = sio.load_mesh("../examples/data/example_mesh.gii")
+# Flip for better visualisation
+transfo_flip = np.array(
+    [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+mesh.apply_transform(transfo_flip)
+
+tex_parcel = sio.load_texture("../examples/data/example_texture_parcel.gii")
+parc_u = np.unique(tex_parcel.darray[0])
+print(f"\nParcel texture: {len(parc_u)} unique labels: {parc_u}")
+
+# Pick the first label; texture_boundary_vertices is fast (no path ordering)
+val = int(parc_u[0])
+bound_verts = stop.texture_boundary_vertices(
+    tex_parcel.darray[0], val, mesh.vertex_neighbors)
+print(f"Boundary vertices for label {val}: {len(bound_verts)}")
+
+# %%
+###############################################################################
+# Part 4 – Cut mesh
+###############################################################################
+sub_meshes, labels, sub_corresp = stop.cut_mesh(mesh, tex_parcel.darray[0])
+print(f"\ncut_mesh → {len(sub_meshes)} submeshes, labels: {labels}")
+
+# Build a joint mesh coloured by part for visualisation
+joint_mesh = sub_meshes[0]
+joint_tex = np.zeros(sub_meshes[0].vertices.shape[0])
+for ind, sm in enumerate(sub_meshes[1:], start=1):
+    joint_mesh = joint_mesh + sm
+    joint_tex = np.hstack([joint_tex,
+                           np.full(sm.vertices.shape[0], ind)])
+
+# %%
+###############################################################################
+# Part 5 – Close mesh
+###############################################################################
+# Cut the largest submesh and close its hole
+cuted_mesh = sub_meshes[-1]
+print(f"\nLargest submesh: {cuted_mesh.vertices.shape[0]} vertices, "
+      f"watertight={cuted_mesh.is_watertight}")
+
+mesh_closed, nb_verts_added = stop.close_mesh(cuted_mesh)
+print(f"After closing  : {mesh_closed.vertices.shape[0]} vertices "
+      f"(+{nb_verts_added}), watertight={mesh_closed.is_watertight}")
+
+# %%
+###############################################################################
+# Part 6 – Broken vertices
+###############################################################################
+broken_closed = stop.find_broken_vertices(mesh_closed)
+broken_open = stop.find_broken_vertices(open_mesh)
+print(f"\nBroken vertices — closed mesh : {int(np.count_nonzero(broken_closed))}")
+print(f"Broken vertices — open mesh   : {int(np.count_nonzero(broken_open))}")
+
+# %%
+###############################################################################
+# Part 7 – Visualisation
+###############################################################################
+
+# Fig 1: open mesh with boundary highlighted
 fig1 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": open_mesh.vertices, "faces": open_mesh.faces,
+               "opacity": 0.5, "title": "Open mesh + boundary"},
+    intensity_data=None,
+)
+for b in open_mesh_boundary:
+    pts = open_mesh.vertices[b]
+    fig1.add_trace(go.Scatter3d(
+        x=pts[:, 0], y=pts[:, 1], z=pts[:, 2],
+        mode="lines+markers",
+        marker=dict(size=5, color="red"),
+        line=dict(color="red", width=4),
+        name="Boundary",
+    ))
 fig1.show()
 fig1
 
-
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = eroded_mesh.vertices
-mesh_data['faces'] = eroded_mesh.faces
-mesh_data['title'] = 'Eroded Mesh'
-intensity_data = None
+# %%
+# Fig 2: eroded mesh
 fig2 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": eroded_mesh.vertices, "faces": eroded_mesh.faces,
+               "opacity": 1.0, "title": "Eroded mesh (face_vertex_number=1)"},
+    intensity_data=None,
+)
 fig2.show()
 fig2
 
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = mesh.vertices
-mesh_data['faces'] = mesh.faces
-mesh_data['title'] = 'Texture Boundary'
-intensity_data = {}
-intensity_data['values'] = tex_parcel.darray[0]
-intensity_data["mode"] = "vertex"
+# %%
+# Fig 3: parcellation texture on cortical mesh
 fig3 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": mesh.vertices, "faces": mesh.faces,
+               "title": "Parcellation texture"},
+    intensity_data={"values": tex_parcel.darray[0], "mode": "vertex"},
+)
 fig3.show()
 fig3
 
-###############################################################################
-# show the mesh with the cuted subparts in different colors
-scene_list = list()
-cuted_mesh = sub_meshes[-1]
-joint_mesh = sub_meshes[0]
-joint_tex = np.zeros((sub_meshes[0].vertices.shape[0],))
-last_ind = sub_meshes[0].vertices.shape[0]
-for ind, sub_mesh in enumerate(sub_meshes[1:]):
-    sub_tex = np.ones((sub_mesh.vertices.shape[0],)) * (ind + 1)
-    joint_mesh += sub_mesh
-    joint_tex = np.hstack((joint_tex, sub_tex))
-
-
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = joint_mesh.vertices
-mesh_data['faces'] = joint_mesh.faces
-mesh_data['title'] = 'mesh parts shown in different colors'
-intensity_data = {}
-intensity_data['values'] = joint_tex
-intensity_data["mode"] = "vertex"
+# %%
+# Fig 4: submeshes in different colours
 fig4 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": joint_mesh.vertices, "faces": joint_mesh.faces,
+               "title": "Mesh parts in different colours"},
+    intensity_data={"values": joint_tex, "mode": "vertex"},
+)
 fig4.show()
 fig4
 
-# ind = 0
-# boundaries = stop.mesh_boundary(cuted_mesh)
-# for bound in boundaries:
-#     s_rad = SourceObj(
-#         "rad",
-#         cuted_mesh.vertices[bound],
-#         color=cols[ind],
-#         symbol="square",
-#         radius_min=10,
-#     )
-#     visb_sc3.add_to_subplot(s_rad)
-#     lines = Line(pos=cuted_mesh.vertices[bound], color=cols[ind], width=10)
-#     # wrap the vispy object using visbrain
-#     l_obj = VispyObj("line", lines)
-#     visb_sc3.add_to_subplot(l_obj)
-#     ind += 1
-#     if ind == len(cols):
-#         ind = 0
-# visb_sc3.preview()
-
-###############################################################################
-# show the largest submesh with the boundaries of cutted parts
-
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = cuted_mesh.vertices
-mesh_data['faces'] = cuted_mesh.faces
-mesh_data['title'] = 'Open Mesh'
-intensity_data = None
+# %%
+# Fig 5: closed submesh
 fig5 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": mesh_closed.vertices, "faces": mesh_closed.faces,
+               "title": f"Closed submesh (watertight={mesh_closed.is_watertight})"},
+    intensity_data=None,
+)
 fig5.show()
 fig5
 
-
-# # create points with vispy
-# for bound in boundaries:
-#     points = cuted_mesh.vertices[bound]
-#     s_rad = SourceObj(
-#         "rad",
-#         points,
-#         color="blue",
-#         symbol="square",
-#         radius_min=10)
-#     visb_sc4.add_to_subplot(s_rad)
-#     lines = Line(pos=cuted_mesh.vertices[bound], width=10, color="r")
-#     # wrap the vispy object using visbrain
-#     l_obj = VispyObj("line", lines)
-#     visb_sc4.add_to_subplot(l_obj)
-# visb_sc4.preview()
-# ###############################################################################
-
-display_settings = {}
-mesh_data = {}
-mesh_data['vertices'] = mesh_closed.vertices
-mesh_data['faces'] = mesh_closed.faces
-mesh_data['title'] = 'Closed Mesh'
-intensity_data = None
+# %%
+# Fig 6: broken vertices on closed mesh
 fig6 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
+    mesh_data={"vertices": mesh_closed.vertices, "faces": mesh_closed.faces,
+               "title": "Broken vertices — closed mesh"},
+    intensity_data={"values": broken_closed, "mode": "vertex"},
+)
 fig6.show()
 fig6
-
-# Plot the broken vertices
-
-# Plot Mean Curvature
-display_settings = {}
-display_settings['colorbar_label'] = 'Broken Vertices'
-mesh_data = {}
-mesh_data['vertices'] = mesh_closed.vertices
-mesh_data['faces'] = mesh_closed.faces
-mesh_data['title'] = 'Mesh Close'
-intensity_data = {}
-intensity_data['values'] = broken_vertices_mesh_closed
-intensity_data["mode"] = "vertex"
-fig7 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
-fig7.show()
-fig7
-
-display_settings = {}
-display_settings['colorbar_label'] = 'Broken Vertices'
-mesh_data = {}
-mesh_data['vertices'] = open_mesh.vertices
-mesh_data['faces'] = open_mesh.faces
-mesh_data['title'] = 'Mesh Close'
-intensity_data = {}
-intensity_data['values'] = broken_vertices_open_mesh
-intensity_data["mode"] = "vertex"
-fig8 = splt.plot_mesh(
-    mesh_data=mesh_data,
-    intensity_data=intensity_data,
-    display_settings=display_settings)
-fig8.show()
-fig8

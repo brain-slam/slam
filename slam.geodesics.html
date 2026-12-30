@@ -72,7 +72,10 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">slam.geodesics</a></li>
+<li><a class="reference internal" href="#">slam.geodesics</a><ul>
+<li><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +111,10 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">slam.geodesics</a></li>
+<li><a class="reference internal" href="#">slam.geodesics</a><ul>
+<li><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,20 +134,55 @@
       
   <section id="module-slam.geodesics">
 <span id="slam-geodesics"></span><h1>slam.geodesics<a class="headerlink" href="#module-slam.geodesics" title="Link to this heading">¶</a></h1>
+<p>Geodesic distance computation on triangular meshes.</p>
+<p>Two complementary approaches are provided:</p>
+<ul class="simple">
+<li><p><strong>Graph geodesic</strong> (<code class="xref py py-func docutils literal notranslate"><span class="pre">shortest_path()</span></code>) – shortest path along mesh edges
+using Dijkstra’s algorithm (NetworkX).  Fast for single source–target queries
+and returns the actual vertex path, but underestimates the true surface
+geodesic because it is constrained to edges.</p></li>
+<li><p><strong>Heat-method geodesic</strong> (<code class="xref py py-func docutils literal notranslate"><span class="pre">compute_gdist()</span></code>,
+<code class="xref py py-class docutils literal notranslate"><span class="pre">MeshGeodesicSolver</span></code>) – approximate geodesic distance on the
+piecewise-linear surface using the heat method (Crane et al. 2013),
+implemented by the <code class="docutils literal notranslate"><span class="pre">potpourri3d</span></code> library.  The solver factorises the mesh
+Laplacian once at build time; subsequent per-source queries are very fast
+(milliseconds), making it ideal for repeated queries on the same mesh.
+Accuracy is typically within 1–3 % of the exact geodesic (error decreases
+with mesh resolution).</p></li>
+<li><p><strong>Local sparse geodesic matrix</strong> (<code class="xref py py-func docutils literal notranslate"><span class="pre">local_gdist_matrix()</span></code>) – approximate
+geodesic distances for all vertex pairs within a maximum distance, computed
+by running one heat-method solve per vertex and thresholding.  The result
+is symmetrised and accurate to within ~1–5 % of the exact geodesic.</p></li>
+</ul>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">¶</a></h2>
+<p>Crane, K., Weischedel, C., &amp; Wardetzky, M. (2013). Geodesics in heat: A new
+approach to computing distance based on heat flow.
+<em>ACM Transactions on Graphics</em>, 32(5), 152.
+<a class="reference external" href="https://doi.org/10.1145/2516971.2516977">https://doi.org/10.1145/2516971.2516977</a></p>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_gdist</span></code>(mesh, source_id[, target_id])</p></td>
-<td><p>This func computes the geodesic distance between a set of sources and targets on a mesh surface by using the gdist.compute_gdist().</p></td>
+<td><p>Compute geodesic distances on a mesh surface using the heat method.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_gdist_matrix</span></code>(mesh, max_geodist)</p></td>
-<td><p>For every vertex, get all the vertices within the maximum distance. NOTE: It will take some time to compute all the geo-distance from point to  point. Details about the computing time and memory see in method gdist.local_gdist_matrix :param mesh: :param max_geodist: :return:.</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_gdist_matrix</span></code>(mesh, max_geodist[, ...])</p></td>
+<td><p>Compute the sparse geodesic-distance matrix for all vertex pairs within a maximum distance, using the heat method (potpourri3d).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">shortest_path</span></code>(mesh, start_idx, end_idx)</p></td>
-<td><p></p></td>
+<td><p>Return the shortest path between two vertices along mesh edges.</p></td>
 </tr>
 </tbody>
 </table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">MeshGeodesicSolver</span></code>(mesh[, t_coef, use_robust])</p></td>
+<td><p>Geodesic distance solver based on the heat method (potpourri3d).</p></td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 
 

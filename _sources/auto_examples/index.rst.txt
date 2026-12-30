@@ -69,7 +69,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="example of differential geometry tools in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates the differential geometry tools available in SLAM:">
 
 .. only:: html
 
@@ -80,7 +80,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">example of differential geometry tools in slam</div>
+      <div class="sphx-glr-thumbnail-title">Differential geometry tools in SLAM</div>
     </div>
 
 
@@ -120,7 +120,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Generating parametric surfaces in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="SLAM provides several parametric surface generators useful for testing curvature estimators and other mesh-processing algorithms:">
 
 .. only:: html
 
@@ -131,7 +131,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Generating parametric surfaces in slam</div>
+      <div class="sphx-glr-thumbnail-title">Generating parametric surfaces in SLAM</div>
     </div>
 
 
@@ -154,6 +154,23 @@ Below is a gallery of examples
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates the geodesic distance methods available in SLAM, all powered by potpourri3d (heat method, Crane et al. 2013):">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_example_geodesics_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/example_geodesics`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Geodesic distances in SLAM</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="example of hinge shaped surface">
 
 .. only:: html
@@ -166,6 +183,23 @@ Below is a gallery of examples
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">example of hinge shaped surface</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="SLAM can read and write surfaces and textures in two formats:">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_example_io_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/example_io`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">I/O: loading and saving meshes and textures</div>
     </div>
 
 
@@ -188,7 +222,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Mapping example in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="SLAM provides several surface-to-surface and surface-to-plane mappings:">
 
 .. only:: html
 
@@ -199,13 +233,13 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Mapping example in slam</div>
+      <div class="sphx-glr-thumbnail-title">Surface mappings in SLAM</div>
     </div>
 
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Examples of the use of plot in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates the plotting utilities in slam.plot:">
 
 .. only:: html
 
@@ -216,7 +250,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Examples of the use of plot in slam</div>
+      <div class="sphx-glr-thumbnail-title">3-D mesh and graph visualisation in SLAM</div>
     </div>
 
 
@@ -256,7 +290,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Remeshing example in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates cross-subject texture interpolation via shared spherical registrations.  Given two subjects whose cortical meshes have been registered to a common sphere, a texture (e.g. DPF*) measured on one subject can be resampled onto the other subject&#x27;s mesh by nearest-neighbour lookup on the sphere.">
 
 .. only:: html
 
@@ -267,7 +301,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Remeshing example in slam</div>
+      <div class="sphx-glr-thumbnail-title">Spherical texture resampling in SLAM</div>
     </div>
 
 
@@ -290,7 +324,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="example of SPANGY (spectral decomposition) tools in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates the SPANGY pipeline described in Germanaud et al. (2012):">
 
 .. only:: html
 
@@ -301,13 +335,13 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">example of SPANGY (spectral decomposition) tools in slam</div>
+      <div class="sphx-glr-thumbnail-title">SPANGY: Spectral Analysis of Gyrification</div>
     </div>
 
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="example of sulcal depth estimation in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates two sulcal depth estimators implemented in SLAM:">
 
 .. only:: html
 
@@ -318,7 +352,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">example of sulcal depth estimation in slam</div>
+      <div class="sphx-glr-thumbnail-title">Sulcal depth: DPF and DPF*</div>
     </div>
 
 
@@ -341,7 +375,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="example of surface profiling in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="Surface profiling computes radial profiles around each vertex of a cortical mesh by intersecting a family of planes with the local surface patch.  For a given vertex:">
 
 .. only:: html
 
@@ -352,13 +386,13 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">example of surface profiling in slam</div>
+      <div class="sphx-glr-thumbnail-title">Surface profiling on a cortical mesh</div>
     </div>
 
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Texture example in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="A TextureND stores one or more scalar maps defined at every vertex of a surface mesh (shape (n_textures, n_vertices)).  It handles NaN / Inf cleaning, z-score outlier clamping, copy, and local-extremum detection.">
 
 .. only:: html
 
@@ -369,13 +403,13 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Texture example in slam</div>
+      <div class="sphx-glr-thumbnail-title">Texture manipulation in slam</div>
     </div>
 
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Show topology manipulation tools in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates slam&#x27;s topology utilities:">
 
 .. only:: html
 
@@ -386,7 +420,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Show topology manipulation tools in slam</div>
+      <div class="sphx-glr-thumbnail-title">Topology manipulation in slam</div>
     </div>
 
 
@@ -409,7 +443,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="Vertex voronoi example in slam">
+    <div class="sphx-glr-thumbcontainer" tooltip="The Voronoi area of a vertex is the portion of the mesh surface &quot;belonging&quot; to that vertex, as defined by the mixed-area construction of">
 
 .. only:: html
 
@@ -420,7 +454,7 @@ Below is a gallery of examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Vertex voronoi example in slam</div>
+      <div class="sphx-glr-thumbnail-title">Vertex Voronoi area in SLAM</div>
     </div>
 
 
@@ -459,7 +493,9 @@ Below is a gallery of examples
    /auto_examples/example_dpf_Boucher
    /auto_examples/example_generate_parametric_surfaces
    /auto_examples/example_geodesic
+   /auto_examples/example_geodesics
    /auto_examples/example_hinge_gyri
+   /auto_examples/example_io
    /auto_examples/example_kdtree
    /auto_examples/example_mapping
    /auto_examples/example_plot

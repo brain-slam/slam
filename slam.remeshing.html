@@ -72,7 +72,10 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">slam.remeshing</a></li>
+<li><a class="reference internal" href="#">slam.remeshing</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +111,10 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">slam.remeshing</a></li>
+<li><a class="reference internal" href="#">slam.remeshing</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,20 +134,45 @@
       
   <section id="module-slam.remeshing">
 <span id="slam-remeshing"></span><h1>slam.remeshing<a class="headerlink" href="#module-slam.remeshing" title="Link to this heading">¶</a></h1>
-<p class="rubric">Functions</p>
+<p>Spherical mesh resampling utilities.</p>
+<p>The core use case is cross-subject texture interpolation via shared spherical
+registrations: given a source and a target subject whose cortical meshes have
+both been registered to a common sphere, the texture values measured on the
+source subject can be resampled onto the target subject’s mesh by nearest-
+neighbour lookup on the sphere.</p>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<dl class="simple">
+<dt>normalize_sphere_coords</dt><dd><p>Centre and normalise a spherical mesh to radius 1.</p>
+</dd>
+<dt>spherical_interpolation_nearest_neighbor</dt><dd><p>For each target sphere vertex, find the index of the nearest source vertex.</p>
+</dd>
+<dt>texture_spherical_interpolation_nearest_neighbor</dt><dd><p>Resample a scalar texture from a source sphere onto a target sphere.</p>
+</dd>
+</dl>
+<p class="rubric">Module Attributes</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalize_sphere_coords</span></code>(mesh)</p></td>
-<td><p>center and normalize the supposed spherical coordinates in mesh.vertices Also check that they are spherical by assessing the min and max of the norm of the coordinates of the vertices.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">spherical_interpolation_nearest_neighbor</span></code>(...)</p></td>
-<td><p>Nearest neighbor interpolation between two spheres For each vertex of target_spherical_mesh, find the nearest one in source_spherical_mesh :param source_spherical_mesh: spherical Trimesh object :param target_spherical_mesh: spherical Trimesh object :param normalize_spheres: check that the two spheres are centered at (0,0,0) with radius=1 :return: index: index of corresponding vertex in the target mesh</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">texture_spherical_interpolation_nearest_neighbor</span></code>(...)</p></td>
-<td><p>Nearest neighbor interpolation between two spheres Use the vertex-level correspondence obtained with spherical_interpolation_nearest_neighbor to select corresponding values in the texture_to_interpolate.</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">SPHERE_CHECK_TOL</span></code></p></td>
+<td><p>Maximum allowed spread (max_norm − min_norm) for a mesh to be considered spherical in <code class="xref py py-func docutils literal notranslate"><span class="pre">normalize_sphere_coords()</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalize_sphere_coords</span></code>(mesh[, tol, in_place])</p></td>
+<td><p>Centre and normalise a supposed-spherical mesh to radius 1.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">spherical_interpolation_nearest_neighbor</span></code>(...)</p></td>
+<td><p>Find the nearest source vertex for each target vertex on the sphere.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">texture_spherical_interpolation_nearest_neighbor</span></code>(...)</p></td>
+<td><p>Resample a scalar texture from a source sphere onto a target sphere.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 
 
