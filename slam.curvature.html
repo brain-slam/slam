@@ -72,7 +72,10 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">slam.curvature</a></li>
+<li><a class="reference internal" href="#">slam.curvature</a><ul>
+<li><a class="reference internal" href="#derived-quantities">Derived quantities</a></li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +111,10 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">slam.curvature</a></li>
+<li><a class="reference internal" href="#">slam.curvature</a><ul>
+<li><a class="reference internal" href="#derived-quantities">Derived quantities</a></li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,6 +134,30 @@
       
   <section id="module-slam.curvature">
 <span id="slam-curvature"></span><h1>slam.curvature<a class="headerlink" href="#module-slam.curvature" title="Link to this heading">¶</a></h1>
+<p>Principal curvature estimation for triangular surface meshes.</p>
+<p>Two independent methods are provided:</p>
+<dl class="simple">
+<dt>Rusinkiewicz method (default, via <code class="xref py py-func docutils literal notranslate"><span class="pre">curvatures_and_derivatives()</span></code>)</dt><dd><p>Estimates the second fundamental form at each vertex by accumulating
+per-face curvature tensors weighted by Voronoi corner areas, then
+diagonalises the per-vertex tensor with a Jacobi rotation.
+Reference: Rusinkiewicz, S. (2004). <em>Estimating curvatures and their
+derivatives on triangle meshes.</em> Proc. 3DPVT, pp. 486–493.</p>
+</dd>
+<dt>Quadric-fit method (via <code class="xref py py-func docutils literal notranslate"><span class="pre">curvature_fit()</span></code>)</dt><dd><p>Fits a local quadric surface to the k-ring neighbourhood of each
+vertex and extracts K1, K2 from the resulting curvature tensor.
+Reference: Petitjean, S. (2002). <em>A survey of methods for recovering
+quadrics in triangle meshes.</em> ACM Computing Surveys 34(2), 211–262.</p>
+</dd>
+</dl>
+<section id="derived-quantities">
+<h2>Derived quantities<a class="headerlink" href="#derived-quantities" title="Link to this heading">¶</a></h2>
+<dl class="simple">
+<dt><code class="xref py py-func docutils literal notranslate"><span class="pre">decompose_curvature()</span></code></dt><dd><p>Shape index and curvedness from K1 / K2
+(Koenderink &amp; van Doorn, 1992).</p>
+</dd>
+<dt><code class="xref py py-func docutils literal notranslate"><span class="pre">curvedness_shapeIndex()</span></code></dt><dd><p>Convenience wrapper returning both in one call.</p>
+</dd>
+</dl>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -167,6 +197,7 @@
 </tbody>
 </table>
 </section>
+</section>
 
 
     </div>
@@ -180,7 +211,7 @@
       
     </p>
     <p>
-        &copy; Copyright 2026, slam Developers. Last updated on 2026-12-30.<br/>
+        &copy; Copyright 2026, slam Developers. Last updated on 2026-12-31.<br/>
       Created using <a href="http://sphinx-doc.org/">Sphinx</a> 9.1.1.<br/>
     </p>
   </div>

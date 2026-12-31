@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**02:30.152** total execution time for 27 files **from auto_examples**:
+**02:16.988** total execution time for 26 files **from auto_examples**:
 
 .. container::
 
@@ -32,84 +32,81 @@ Computation times
    * - Example
      - Time
      - Mem (MB)
-   * - :ref:`sphx_glr_auto_examples_example_sulcal_graph.py` (``example_sulcal_graph.py``)
-     - 00:14.155
+   * - :ref:`sphx_glr_auto_examples_example_basics.py` (``example_basics.py``)
+     - 00:16.340
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_sulcal_depth.py` (``example_sulcal_depth.py``)
-     - 00:12.990
+   * - :ref:`sphx_glr_auto_examples_example_sulcal_graph.py` (``example_sulcal_graph.py``)
+     - 00:10.258
      - 0.0
    * - :ref:`sphx_glr_auto_examples_example_plot.py` (``example_plot.py``)
-     - 00:12.056
+     - 00:09.368
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_curvature.py` (``example_curvature.py``)
-     - 00:11.279
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_differential_geometry.py` (``example_differential_geometry.py``)
-     - 00:09.004
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_basics.py` (``example_basics.py``)
-     - 00:08.834
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_mapping.py` (``example_mapping.py``)
-     - 00:08.605
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_spangy.py` (``example_spangy.py``)
-     - 00:08.460
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_topology.py` (``example_topology.py``)
-     - 00:07.856
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_dpf_Boucher.py` (``example_dpf_Boucher.py``)
-     - 00:06.854
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_watershed.py` (``example_watershed.py``)
-     - 00:06.555
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_generate_parametric_surfaces.py` (``example_generate_parametric_surfaces.py``)
-     - 00:06.552
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_geodesics.py` (``example_geodesics.py``)
-     - 00:05.355
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_geodesic.py` (``example_geodesic.py``)
-     - 00:04.140
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_registration.py` (``example_registration.py``)
-     - 00:04.028
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_distortion.py` (``example_distortion.py``)
-     - 00:03.945
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_remeshing.py` (``example_remeshing.py``)
-     - 00:03.883
+   * - :ref:`sphx_glr_auto_examples_example_sulcal_depth.py` (``example_sulcal_depth.py``)
+     - 00:08.196
      - 0.0
    * - :ref:`sphx_glr_auto_examples_example_hinge_gyri.py` (``example_hinge_gyri.py``)
-     - 00:03.468
+     - 00:08.081
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_texture.py` (``example_texture.py``)
-     - 00:02.569
+   * - :ref:`sphx_glr_auto_examples_example_curvature.py` (``example_curvature.py``)
+     - 00:08.031
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_mapping.py` (``example_mapping.py``)
+     - 00:07.195
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_differential_geometry.py` (``example_differential_geometry.py``)
+     - 00:07.158
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_topology.py` (``example_topology.py``)
+     - 00:06.514
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_generate_parametric_surfaces.py` (``example_generate_parametric_surfaces.py``)
+     - 00:05.740
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_spangy.py` (``example_spangy.py``)
+     - 00:05.645
      - 0.0
    * - :ref:`sphx_glr_auto_examples_example_screenshot_for_QC.py` (``example_screenshot_for_QC.py``)
-     - 00:02.549
+     - 00:05.385
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_io.py` (``example_io.py``)
-     - 00:02.359
+   * - :ref:`sphx_glr_auto_examples_example_watershed.py` (``example_watershed.py``)
+     - 00:04.785
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_surface_profiling.py` (``example_surface_profiling.py``)
-     - 00:01.514
+   * - :ref:`sphx_glr_auto_examples_example_registration.py` (``example_registration.py``)
+     - 00:04.369
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_vertex_voronoi.py` (``example_vertex_voronoi.py``)
-     - 00:01.368
+   * - :ref:`sphx_glr_auto_examples_example_dpf_Boucher.py` (``example_dpf_Boucher.py``)
+     - 00:04.262
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_geodesics.py` (``example_geodesics.py``)
+     - 00:03.898
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_distortion.py` (``example_distortion.py``)
+     - 00:03.251
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_remeshing.py` (``example_remeshing.py``)
+     - 00:03.228
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_geodesic.py` (``example_geodesic.py``)
+     - 00:03.069
      - 0.0
    * - :ref:`sphx_glr_auto_examples_example_transformations.py` (``example_transformations.py``)
-     - 00:01.120
+     - 00:03.011
      - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_curvature_directions.py` (``example_curvature_directions.py``)
-     - 00:00.603
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_example_profile_texture.py` (``example_profile_texture.py``)
-     - 00:00.048
+   * - :ref:`sphx_glr_auto_examples_example_texture.py` (``example_texture.py``)
+     - 00:02.196
      - 0.0
    * - :ref:`sphx_glr_auto_examples_example_kdtree.py` (``example_kdtree.py``)
-     - 00:00.003
+     - 00:02.189
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_io.py` (``example_io.py``)
+     - 00:02.030
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_surface_profiling.py` (``example_surface_profiling.py``)
+     - 00:01.256
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_vertex_voronoi.py` (``example_vertex_voronoi.py``)
+     - 00:01.187
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_example_curvature_directions.py` (``example_curvature_directions.py``)
+     - 00:00.347
      - 0.0
