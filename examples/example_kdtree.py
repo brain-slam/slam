@@ -150,7 +150,6 @@ fig1.add_trace(go.Scatter3d(
     name=f"Within {radius} mm ({len(neighbours)} vertices)",
 ))
 fig1.show()
-fig1
 
 # %%
 # Fig 2: mesh-to-mesh distance map
@@ -160,7 +159,6 @@ fig2 = splt.plot_mesh(
     intensity_data={"values": dists_m2m, "mode": "vertex"},
 )
 fig2.show()
-fig2
 
 # %%
 # Fig 3: histogram of mesh-to-mesh distances
@@ -175,4 +173,3 @@ fig3.update_layout(
     height=350,
 )
 fig3.show()
-fig3

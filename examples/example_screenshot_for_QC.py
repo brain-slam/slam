@@ -47,7 +47,6 @@ mesh_data = {
 
 fig1 = splt.plot_mesh(mesh_data, show_two_sides=True)
 fig1.show()
-fig1
 
 # %%
 ###############################################################################
@@ -71,7 +70,6 @@ display_star = {
 
 fig2 = splt.plot_mesh(mesh_data, intensity_star, display_star, show_two_sides=True)
 fig2.show()
-fig2
 
 # %%
 ###############################################################################
@@ -91,7 +89,6 @@ display_dpf = {
 
 fig3 = splt.plot_mesh(mesh_data, intensity_dpf, display_dpf, show_two_sides=True)
 fig3.show()
-fig3
 
 # %%
 ###############################################################################
@@ -177,4 +174,3 @@ fig5.update_layout(
     showlegend=False,
 )
 fig5.show()
-fig5
