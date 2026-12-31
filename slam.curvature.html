@@ -149,6 +149,13 @@ Reference: Petitjean, S. (2002). <em>A survey of methods for recovering
 quadrics in triangle meshes.</em> ACM Computing Surveys 34(2), 211–262.</p>
 </dd>
 </dl>
+<p>Decompose the principal curvatures of a mesh in ShapeIndex
+and curvedness. Implementation based on:</p>
+<blockquote>
+<div><p>Jan J. Koenderink &amp; Andrea J. van Doorn, “Surface
+shape and curvature scales”, Image and Vision Computing,
+Volume 10, Issue 8, October 1992, pp. 557-564.</p>
+</div></blockquote>
 <section id="derived-quantities">
 <h2>Derived quantities<a class="headerlink" href="#derived-quantities" title="Link to this heading">¶</a></h2>
 <dl class="simple">
@@ -162,10 +169,10 @@ quadrics in triangle meshes.</em> ACM Computing Surveys 34(2), 211–262.</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">calcvertex_normals</span></code>(FV, N)</p></td>
-<td><p>CalcVertexNormals calculates the normals and voronoi areas at each vertex INPUT: FV - triangle mesh in face vertex structure N - face normals OUTPUT - VertexNormals - [Nv X 3] matrix of normals at each vertex Avertex - [NvX1] voronoi area at each vertex Acorner - [NfX3] slice of the voronoi area at each face corner</p></td>
+<td><p>CalcVertexNormals calculates the normals and voronoi areas at each vertex.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_curvature</span></code>(FV, VertexNormals, ...)</p></td>
-<td><p>CalcFaceCurvature recives a list of vertices and faces in FV structure and the normal at each vertex and calculates the second fundemental matrix and the curvature using least squares :param FV: face-vertex data structure containing a list of vertices and a list of faces :param VertexNormals: n*3 matrix ( n = number of vertices ) containing the normal at each vertex :param FaceNormals: m*3 matrix ( m = number of faces ) containing the normal of each face :param Avertex: :param Acorner: :param up: :param vp: :return: FaceSFM - an m*1 cell matrix second fundemental VertexSFM - an n*w cell matrix second fundementel wfp - corner voronoi weights</p></td>
+<td><p>Compute per-face second fundamental form tensors and accumulate them onto vertices using Voronoi corner-area weights (Rusinkiewicz 2004).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">curvature_fit</span></code>(mesh[, tol, neighbour_size])</p></td>
 <td><p>Computation of the two principal curvatures based on: Petitjean, A survey of methods for recovering quadrics in triangle meshes, ACM Computing Surveys, 2002</p></td>
