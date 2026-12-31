@@ -16,6 +16,11 @@ Quadric-fit method (via :func:`curvature_fit`)
     Reference: Petitjean, S. (2002). *A survey of methods for recovering
     quadrics in triangle meshes.* ACM Computing Surveys 34(2), 211–262.
 
+Decompose the principal curvatures of a mesh in ShapeIndex
+and curvedness. Implementation based on:
+    Jan J. Koenderink & Andrea J. van Doorn, "Surface
+    shape and curvature scales", Image and Vision Computing,
+    Volume 10, Issue 8, October 1992, pp. 557-564.
 Derived quantities
 ------------------
 :func:`decompose_curvature`
@@ -196,115 +201,149 @@ def project_curvature_tensor(uf, vf, nf, old_ku, old_kuv, old_kv, up, vp):
 def compute_curvature(FV, VertexNormals, FaceNormals,
                       Avertex, Acorner, up, vp):
     """
-    CalcFaceCurvature recives a list of vertices and faces in FV structure
-    and the normal at each vertex and calculates the second fundemental
-    matrix and the curvature using least squares
-    :param FV: face-vertex data structure containing a list of vertices and a
-    list of faces
-    :param VertexNormals: n*3 matrix ( n = number of vertices ) containing the
-    normal at each vertex
-    :param FaceNormals: m*3 matrix ( m = number of faces ) containing the
-    normal of each face
-    :param Avertex:
-    :param Acorner:
-    :param up:
-    :param vp:
-    :return:
-    FaceSFM - an m*1 cell matrix second fundemental
-    VertexSFM - an n*w cell matrix second fundementel
-    wfp - corner voronoi weights
+    Compute per-face second fundamental form tensors and accumulate them
+    onto vertices using Voronoi corner-area weights (Rusinkiewicz 2004).
+
+    Fully vectorised: the per-face least-squares solve and the per-vertex
+    accumulation both use NumPy batch operations instead of Python loops.
+
+    :param FV: face-vertex mesh (trimesh.Trimesh)
+    :param VertexNormals: (N, 3) unit vertex normals
+    :param FaceNormals: (F, 3) unit face normals
+    :param Avertex: (N, 1) voronoi area per vertex
+    :param Acorner: (F, 3) voronoi corner area per face corner
+    :param up: (N, 3) initial vertex tangent frame vector
+    :param vp: (N, 3) initial vertex tangent frame vector
+    :return: FaceSFM (F,2,2), VertexSFM (N,2,2), wfp (F,3)
     """
     print("Calculating curvature tensors ... Please wait")
-    "Matrix of each face at each cell"
-    FaceSFM = np.zeros((FV.faces.shape[0], 2, 2))
-    VertexSFM = np.zeros((FV.vertices.shape[0], 2, 2))
-    Kn = np.zeros((1, FV.faces.shape[0]))
 
-    " Get all the edge vectors "
-    e0 = FV.vertices[FV.faces[:, 2], :] - FV.vertices[FV.faces[:, 1], :]
-    e1 = FV.vertices[FV.faces[:, 0], :] - FV.vertices[FV.faces[:, 2], :]
-    e2 = FV.vertices[FV.faces[:, 1], :] - FV.vertices[FV.faces[:, 0], :]
+    nf = FV.faces.shape[0]
+    nv = FV.vertices.shape[0]
+    f0, f1, f2 = FV.faces[:, 0], FV.faces[:, 1], FV.faces[:, 2]
 
-    " Normalize edge vectors "
-    e0_norm = tut.unitize(e0)
-    # e1_norm = normr(e1)
-    # e2_norm = normr(e2)
+    # Edge vectors (F, 3)
+    e0 = FV.vertices[f2] - FV.vertices[f1]
+    e1 = FV.vertices[f0] - FV.vertices[f2]
+    e2 = FV.vertices[f1] - FV.vertices[f0]
 
-    wfp = np.array(np.zeros((FV.faces.shape[0], 3)))
-    for i in range(FV.faces.shape[0]):
-        "Calculate Curvature Per Face"
-        "set face coordinate frame"
-        nf = FaceNormals[i, :]
-        t = e0_norm[i, :]
-        B = np.cross(nf, t)
-        B = B / (np.linalg.norm(B))
+    # Face tangent frame: t = normalised e0, B = nf × t (normalised)
+    t = tut.unitize(e0)                           # (F, 3)
+    B = np.cross(FaceNormals, t)
+    B = tut.unitize(B)                            # (F, 3)
 
-        "extract relevant normals in face vertices"
-        n0 = VertexNormals[FV.faces[i][0], :]
-        n1 = VertexNormals[FV.faces[i][1], :]
-        n2 = VertexNormals[FV.faces[i][2], :]
+    # Voronoi weights wfp (F, 3)
+    # Avertex is (N, 1); index by face vertex and squeeze to (F,)
+    Av0 = Avertex[f0, 0]
+    Av1 = Avertex[f1, 0]
+    Av2 = Avertex[f2, 0]
+    wfp = np.stack([
+        Acorner[:, 0] / np.maximum(Av0, 1e-30),
+        Acorner[:, 1] / np.maximum(Av1, 1e-30),
+        Acorner[:, 2] / np.maximum(Av2, 1e-30),
+    ], axis=1)                                    # (F, 3)
 
-        " solve least squares problem of th form Ax=b "
-        A = np.array(
-            [
-                [np.dot(e0[i, :], t), np.dot(e0[i, :], B), 0],
-                [0, np.dot(e0[i, :], t), np.dot(e0[i, :], B)],
-                [np.dot(e1[i, :], t), np.dot(e1[i, :], B), 0],
-                [0, np.dot(e1[i, :], t), np.dot(e1[i, :], B)],
-                [np.dot(e2[i, :], t), np.dot(e2[i, :], B), 0],
-                [0, np.dot(e2[i, :], t), np.dot(e2[i, :], B)],
-            ]
-        )
+    # Normal differences at face vertices (F, 3)
+    # dn0 = Vn[f2] - Vn[f1], etc.  (matches the original per-face order)
+    dn0 = VertexNormals[f2] - VertexNormals[f1]
+    dn1 = VertexNormals[f0] - VertexNormals[f2]
+    dn2 = VertexNormals[f1] - VertexNormals[f0]
 
-        b = np.array(
-            [
-                np.dot(n2 - n1, t),
-                np.dot(n2 - n1, B),
-                np.dot(n0 - n2, t),
-                np.dot(n0 - n2, B),
-                np.dot(n1 - n0, t),
-                np.dot(n1 - n0, B),
-            ]
-        )
+    # Row-wise dot products: (a * b).sum(axis=1) replaces inner1d
+    def _dot(a, b):
+        return (a * b).sum(axis=1)
 
-        "Resolving by least mean square method because "
-        "A is not a square matrix"
+    # Build RHS b for all faces at once: shape (F, 6)
+    rhs = np.stack([
+        _dot(dn0, t), _dot(dn0, B),
+        _dot(dn1, t), _dot(dn1, B),
+        _dot(dn2, t), _dot(dn2, B),
+    ], axis=1)                                    # (F, 6)
 
-        # Fix 6: pass rcond as a keyword argument to avoid FutureWarning in
-        # NumPy >= 1.14 and ensure consistent behaviour across versions.
-        x = np.linalg.lstsq(A, b, rcond=None)
+    # Build LHS A for all faces at once: shape (F, 6, 3)
+    e0t = _dot(e0, t)
+    e0B = _dot(e0, B)
+    e1t = _dot(e1, t)
+    e1B = _dot(e1, B)
+    e2t = _dot(e2, t)
+    e2B = _dot(e2, B)
+    zeros = np.zeros(nf)
 
-        FaceSFM[i] = np.array([[x[0][0], x[0][1]], [x[0][1], x[0][2]]])
-        Kn[0][i] = np.dot(
-            np.array([1, 0]), np.dot(FaceSFM[i], np.array([[1.0], [0.0]]))
-        ).item()
-        """
-        Calculate curvature per vertex
-        Calculate voronoi weights
-        """
-        wfp[i][0] = Acorner[i][0] / Avertex[FV.faces[i][0]].item()
-        wfp[i][1] = Acorner[i][1] / Avertex[FV.faces[i][1]].item()
-        wfp[i][2] = Acorner[i][2] / Avertex[FV.faces[i][2]].item()
+    # Each row of A: [e·t, e·B, 0] or [0, e·t, e·B]
+    A_all = np.stack([
+        np.stack([e0t, e0B, zeros], axis=1),
+        np.stack([zeros, e0t, e0B], axis=1),
+        np.stack([e1t, e1B, zeros], axis=1),
+        np.stack([zeros, e1t, e1B], axis=1),
+        np.stack([e2t, e2B, zeros], axis=1),
+        np.stack([zeros, e2t, e2B], axis=1),
+    ], axis=1)                                    # (F, 6, 3)
 
-        "Calculate new coordinate system and project the tensor"
+    # Batch least-squares via normal equations: x = pinv(A) @ b
+    # np.linalg.pinv on a 3-D array is supported since NumPy 1.14
+    # and handles the (F, 6, 3) → (F, 3, 6) pinv correctly.
+    Apinv = np.linalg.pinv(A_all)                # (F, 3, 6)
+    X = np.matmul(Apinv, rhs[:, :, np.newaxis])  # (F, 3, 1)
+    X = X[:, :, 0]           # (F, 3): [ku, kuv, kv] per face
 
-        for j in range(3):
-            new_ku, new_kuv, new_kv = project_curvature_tensor(
-                t,
-                B,
-                nf,
-                x[0][0],
-                x[0][1],
-                x[0][2],
-                up[FV.faces[i][j], :],
-                vp[FV.faces[i][j], :],
-            )
-            VertexSFM[FV.faces[i][j]] += np.dot(
-                wfp[i][j], np.array([[new_ku, new_kuv], [new_kuv, new_kv]])
-            )
+    # Store FaceSFM
+    FaceSFM = np.zeros((nf, 2, 2))
+    FaceSFM[:, 0, 0] = X[:, 0]
+    FaceSFM[:, 0, 1] = X[:, 1]
+    FaceSFM[:, 1, 0] = X[:, 1]
+    FaceSFM[:, 1, 1] = X[:, 2]
+
+    # Accumulate onto vertices via ProjectCurvatureTensor
+    # This inner loop over (nf × 3 vertices) is unavoidable because
+    # rotate_coordinate_system acts on individual vertex frames, but
+    # we batch over faces rather than calling per-face functions.
+    VertexSFM = np.zeros((nv, 2, 2))
+
+    for j, fv in enumerate([f0, f1, f2]):
+        # Rotate the per-vertex frame (up[v], vp[v]) into the face plane
+        up_v = up[fv]        # (F, 3)
+        vp_v = vp[fv]        # (F, 3)
+        nf_v = FaceNormals   # (F, 3)
+
+        # Vectorised rotate_coordinate_system
+        nrp = np.cross(up_v, vp_v)
+        nrp_norm = np.linalg.norm(nrp, axis=1, keepdims=True)
+        nrp = nrp / np.maximum(nrp_norm, 1e-30)
+
+        ndot = (_dot(nf_v, nrp))[:, np.newaxis]   # (F, 1)
+
+        # ndot <= -1: flip; otherwise apply dperp correction
+        flip = (ndot <= -1).ravel()
+        perp = nf_v - ndot * nrp
+        dperp = (nrp + nf_v) / np.maximum(1.0 + ndot, 1e-30)
+
+        r_new_u = up_v - dperp * _dot(perp, up_v)[:, np.newaxis]
+        r_new_v = vp_v - dperp * _dot(perp, vp_v)[:, np.newaxis]
+        r_new_u[flip] = -up_v[flip]
+        r_new_v[flip] = -vp_v[flip]
+
+        # Vectorised ProjectCurvatureTensor
+        u1 = _dot(r_new_u, t)
+        v1 = _dot(r_new_u, B)
+        u2 = _dot(r_new_v, t)
+        v2 = _dot(r_new_v, B)
+
+        ku = X[:, 0]
+        kuv = X[:, 1]
+        kv = X[:, 2]
+        new_ku = u1*(u1*ku + v1*kuv) + v1*(u1*kuv + v1*kv)
+        new_kuv = u1*(u2*ku + v2*kuv) + v1*(u2*kuv + v2*kv)
+        new_kv = u2*(u2*ku + v2*kuv) + v2*(u2*kuv + v2*kv)
+
+        w = wfp[:, j]   # (F,)
+        contrib = np.stack([
+            np.stack([w * new_ku,  w * new_kuv], axis=1),
+            np.stack([w * new_kuv, w * new_kv], axis=1),
+        ], axis=1)       # (F, 2, 2)
+
+        np.add.at(VertexSFM, fv, contrib)
 
     print("Finished Calculating curvature tensors")
-
     return FaceSFM, VertexSFM, wfp
 
 
@@ -359,134 +398,136 @@ def curvatures_and_derivatives(mesh):
 
 def calcvertex_normals(FV, N):
     """
-    CalcVertexNormals calculates the normals and voronoi areas at each vertex
+    CalcVertexNormals calculates the normals and voronoi areas at each vertex.
+
+    Fully vectorised: no Python loops over faces or vertices.
+
     INPUT:
     FV - triangle mesh in face vertex structure
-    N - face normals
+    N - face normals (unit normals, shape (F, 3))
     OUTPUT -
     VertexNormals - [Nv X 3] matrix of normals at each vertex
     Avertex - [NvX1] voronoi area at each vertex
     Acorner - [NfX3] slice of the voronoi area at each face corner
+    up, vp  - [NvX3] initial vertex coordinate frame vectors
     """
 
     print("Calculating vertex normals .... Please wait")
 
-    "Get all the edge vectors"
-    e0 = np.array(FV.vertices[FV.faces[:, 2], :] -
-                  FV.vertices[FV.faces[:, 1], :])
-    e1 = np.array(FV.vertices[FV.faces[:, 0], :] -
-                  FV.vertices[FV.faces[:, 2], :])
-    e2 = np.array(FV.vertices[FV.faces[:, 1], :] -
-                  FV.vertices[FV.faces[:, 0], :])
+    nv = FV.vertices.shape[0]
+    nf = FV.faces.shape[0]
+    f0, f1, f2 = FV.faces[:, 0], FV.faces[:, 1], FV.faces[:, 2]
 
-    "Normalize edge vectors "
+    # Edge vectors (F, 3)
+    e0 = FV.vertices[f2] - FV.vertices[f1]
+    e1 = FV.vertices[f0] - FV.vertices[f2]
+    e2 = FV.vertices[f1] - FV.vertices[f0]
+
+    # Normalised edge vectors
     e0_norm = tut.unitize(e0)
     e1_norm = tut.unitize(e1)
     e2_norm = tut.unitize(e2)
 
-    de0 = np.sqrt((e0[:, 0]) ** 2 + (e0[:, 1]) ** 2 + (e0[:, 2]) ** 2)
-    de1 = np.sqrt((e1[:, 0]) ** 2 + (e1[:, 1]) ** 2 + (e1[:, 2]) ** 2)
-    de2 = np.sqrt((e2[:, 0]) ** 2 + (e2[:, 1]) ** 2 + (e2[:, 2]) ** 2)
-    l2 = np.array([de0**2, de1**2, de2**2])
-    l2 = np.transpose(l2)
-    """
-    using ew to compute the cot of the angles for the voronoi area calculation
-    ew is the triangle barycenter.
-    We check later if it's inside or outside the triangle
-    """
-    ew = np.array(
-        [
-            l2[:, 0] * (l2[:, 1] + l2[:, 2] - l2[:, 0]),
-            l2[:, 1] * (l2[:, 2] + l2[:, 0] - l2[:, 1]),
-            l2[:, 2] * (l2[:, 0] + l2[:, 1] - l2[:, 2]),
-        ]
-    )
+    # Squared edge lengths (F,)
+    de0_sq = (e0 * e0).sum(axis=1)
+    de1_sq = (e1 * e1).sum(axis=1)
+    de2_sq = (e2 * e2).sum(axis=1)
+    de0 = np.sqrt(de0_sq)
+    de1 = np.sqrt(de1_sq)
+    de2 = np.sqrt(de2_sq)
+
+    # l2: (F, 3) — squared edge lengths per face
+    l2 = np.stack([de0_sq, de1_sq, de2_sq], axis=1)
+
+    # ew: (F, 3) — used to identify obtuse/right/acute triangles
+    ew = np.stack([
+        l2[:, 0] * (l2[:, 1] + l2[:, 2] - l2[:, 0]),
+        l2[:, 1] * (l2[:, 2] + l2[:, 0] - l2[:, 1]),
+        l2[:, 2] * (l2[:, 0] + l2[:, 1] - l2[:, 2]),
+    ], axis=1)                    # shape (F, 3)
+
+    # Face area via Heron's formula (F,)
     s = (de0 + de1 + de2) / 2
+    Af = np.sqrt(np.maximum(s * (s - de0) * (s - de1) * (s - de2), 0.0))
 
-    "Af - face area vector"
-    Af = np.sqrt(s * (s - de0) * (s - de1) * (s - de2))
+    # ----------------------------------------------------------------
+    # Vertex normals: weighted sum of face normals (Meyer et al. 2002)
+    # weight for vertex k of face i = Af[i] / (de_a[i]^2 * de_b[i]^2)
+    # where de_a, de_b are the two edges opposite to vertex k.
+    # ----------------------------------------------------------------
+    wfv0 = (Af / (de1_sq * de2_sq))[:, np.newaxis] * N   # (F, 3)
+    wfv1 = (Af / (de0_sq * de2_sq))[:, np.newaxis] * N
+    wfv2 = (Af / (de0_sq * de1_sq))[:, np.newaxis] * N
 
-    "herons formula for triangle area, "
-    "could have also used  0.5 * norm(cross(e0,e1)) "
-    "Calc weights"
-    Acorner = np.zeros((np.shape(FV.faces)[0], 3))
-    Avertex = np.zeros((np.shape(FV.vertices)[0], 1))
-
-    "Compute vertex normals"
-    VertexNormals, up, vp = (
-        np.zeros((np.shape(FV.vertices)[0], 3)),
-        np.zeros((np.shape(FV.vertices)[0], 3)),
-        np.zeros((np.shape(FV.vertices)[0], 3)),
-    )
-
-    for i in range(np.shape(FV.faces)[0]):
-        wfv1 = Af[i] / ((de1[i] ** 2) * (de2[i] ** 2))
-        wfv2 = Af[i] / ((de0[i] ** 2) * (de2[i] ** 2))
-        wfv3 = Af[i] / ((de1[i] ** 2) * (de0[i] ** 2))
-
-        VertexNormals[FV.faces[i][0], :] += wfv1 * N[i, :]
-        VertexNormals[FV.faces[i][1], :] += wfv2 * N[i, :]
-        VertexNormals[FV.faces[i][2], :] += wfv3 * N[i, :]
-
-        """
-        Calculate areas for weights according to Mayar et al. [2002]
-        Check if the triangle is obtuse, right or acute
-        """
-        "Changed shape for ew"
-
-        if ew[0][i] <= 0:
-            Acorner[i][1] = (
-                -0.25 * l2[i][2] * Af[i] /
-                (np.dot(e0[i, :], np.transpose(e2[i, :])))
-            )
-            Acorner[i][2] = (
-                -0.25 * l2[i][1] * Af[i] /
-                (np.dot(e0[i, :], np.transpose(e1[i, :])))
-            )
-            Acorner[i][0] = Af[i] - Acorner[i][2] - Acorner[i][1]
-        elif ew[1][i] <= 0:
-            Acorner[i][2] = (
-                -0.25 * l2[i][0] * Af[i] /
-                (np.dot(e1[i, :], np.transpose(e0[i, :])))
-            )
-            Acorner[i][0] = (
-                -0.25 * l2[i][2] * Af[i] /
-                (np.dot(e1[i, :], np.transpose(e2[i, :])))
-            )
-            Acorner[i][1] = Af[i] - Acorner[i][2] - Acorner[i][0]
-        elif ew[2][i] <= 0:
-            Acorner[i][0] = (
-                -0.25 * l2[i][1] * Af[i] /
-                (np.dot(e2[i, :], np.transpose(e1[i, :])))
-            )
-            Acorner[i][1] = (
-                -0.25 * l2[i][0] * Af[i] /
-                (np.dot(e2[i, :], np.transpose(e0[i, :])))
-            )
-            Acorner[i][2] = Af[i] - Acorner[i][1] - Acorner[i][0]
-        else:
-            ewscale = 0.5 * Af[i] / (ew[0][i] + ew[1][i] + ew[2][i])
-            Acorner[i][0] = ewscale * (ew[1][i] + ew[2][i])
-            Acorner[i][1] = ewscale * (ew[0][i] + ew[2][i])
-            Acorner[i][2] = ewscale * (ew[1][i] + ew[0][i])
-
-        Avertex[FV.faces[i][0]] += Acorner[i][0]
-        Avertex[FV.faces[i][1]] += Acorner[i][1]
-        Avertex[FV.faces[i][2]] += Acorner[i][2]
-
-        " Calcul initial coordinate system "
-        up[FV.faces[i][0], :] = e2_norm[i, :]
-        up[FV.faces[i][1], :] = e0_norm[i, :]
-        up[FV.faces[i][2], :] = e1_norm[i, :]
-
+    VertexNormals = np.zeros((nv, 3))
+    np.add.at(VertexNormals, f0, wfv0)
+    np.add.at(VertexNormals, f1, wfv1)
+    np.add.at(VertexNormals, f2, wfv2)
     VertexNormals = tut.unitize(VertexNormals)
 
-    " Calcul initial vertex coordinate system"
+    # ----------------------------------------------------------------
+    # Voronoi corner areas (Meyer et al. 2002)
+    # Acute case: vectorised formula for all faces at once.
+    # Obtuse cases: overwrite rows where ew[:,k] <= 0.
+    # ----------------------------------------------------------------
+    Acorner = np.zeros((nf, 3))
 
-    for i in range(np.shape(FV.vertices)[0]):
-        up[i, :] = np.cross(up[i, :], VertexNormals[i, :])
-        up[i, :] = up[i, :] / np.linalg.norm(up[i, :])
-        vp[i, :] = np.cross(VertexNormals[i, :], up[i, :])
+    # Acute (default): all ew > 0
+    ewsum = ew[:, 0] + ew[:, 1] + ew[:, 2]
+    ewscale = 0.5 * Af / np.maximum(ewsum, 1e-30)
+    Acorner[:, 0] = ewscale * (ew[:, 1] + ew[:, 2])
+    Acorner[:, 1] = ewscale * (ew[:, 0] + ew[:, 2])
+    Acorner[:, 2] = ewscale * (ew[:, 1] + ew[:, 0])
+
+    # Precompute dot products needed for obtuse cases
+    dot_e0_e2 = (e0 * e2).sum(axis=1)   # e0·e2
+    dot_e0_e1 = (e0 * e1).sum(axis=1)   # e0·e1  (note e1 = -e1 in some refs)
+    dot_e1_e0 = (e1 * e0).sum(axis=1)
+    dot_e1_e2 = (e1 * e2).sum(axis=1)
+    dot_e2_e1 = (e2 * e1).sum(axis=1)
+    dot_e2_e0 = (e2 * e0).sum(axis=1)
+
+    # Obtuse at vertex 0 (ew[:,0] <= 0)
+    m0 = ew[:, 0] <= 0
+    if m0.any():
+        Acorner[m0, 1] = -0.25 * l2[m0, 2] * Af[m0] / dot_e0_e2[m0]
+        Acorner[m0, 2] = -0.25 * l2[m0, 1] * Af[m0] / dot_e0_e1[m0]
+        Acorner[m0, 0] = Af[m0] - Acorner[m0, 2] - Acorner[m0, 1]
+
+    # Obtuse at vertex 1 (ew[:,1] <= 0, not already handled)
+    m1 = (ew[:, 1] <= 0) & ~m0
+    if m1.any():
+        Acorner[m1, 2] = -0.25 * l2[m1, 0] * Af[m1] / dot_e1_e0[m1]
+        Acorner[m1, 0] = -0.25 * l2[m1, 2] * Af[m1] / dot_e1_e2[m1]
+        Acorner[m1, 1] = Af[m1] - Acorner[m1, 2] - Acorner[m1, 0]
+
+    # Obtuse at vertex 2 (ew[:,2] <= 0, not already handled)
+    m2 = (ew[:, 2] <= 0) & ~m0 & ~m1
+    if m2.any():
+        Acorner[m2, 0] = -0.25 * l2[m2, 1] * Af[m2] / dot_e2_e1[m2]
+        Acorner[m2, 1] = -0.25 * l2[m2, 0] * Af[m2] / dot_e2_e0[m2]
+        Acorner[m2, 2] = Af[m2] - Acorner[m2, 0] - Acorner[m2, 1]
+
+    # Accumulate Avertex from Acorner
+    Avertex = np.zeros((nv, 1))
+    np.add.at(Avertex[:, 0], f0, Acorner[:, 0])
+    np.add.at(Avertex[:, 0], f1, Acorner[:, 1])
+    np.add.at(Avertex[:, 0], f2, Acorner[:, 2])
+
+    # ----------------------------------------------------------------
+    # Initial per-vertex coordinate frame (up, vp)
+    # up[v] = last e_norm assigned (last face in face list that owns v)
+    # Then orthogonalise against vertex normal and compute vp.
+    # ----------------------------------------------------------------
+    up = np.zeros((nv, 3))
+    up[f0] = e2_norm
+    up[f1] = e0_norm
+    up[f2] = e1_norm
+
+    # Vectorised orthogonalisation: up = cross(up, Vnorm), then normalise
+    up = np.cross(up, VertexNormals)
+    up = tut.unitize(up)
+    vp = np.cross(VertexNormals, up)
 
     print("Finished calculating vertex normals")
     return VertexNormals, Avertex, Acorner, up, vp
@@ -617,17 +658,3 @@ def decompose_curvature(in_curv):
 def curvedness_shapeIndex(mesh):
     curv = curvatures_and_derivatives(mesh)[0]
     return decompose_curvature(curv)
-
-
-# def somme_colonnes(X):
-#     """
-#
-#     INPUT :
-#     X : A matrix with any dimension
-#     OUTPUT:
-#     A row that contains the sum of each column
-#     """
-#     xx = list()
-#     for i in range(np.shape(X)[1]):
-#         xx.append(sum(X[:, i]))
-#     return np.array(xx)

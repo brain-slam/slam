@@ -35,7 +35,7 @@ Main Features
 
 + ``texture``: a class to manage properly vertex-level features.
 
-+ ``curvature``: implementation of Rusinkiewicz curvature for triangular meshes (S.Rusinkiewicz, “Estimating Curvatures and Their Derivatives on Triangle Meshes,” Proceedings. 2nd International Symposium on 3D Data Processing, *Visualization and Transmission*, 2004. 3DPVT 2004., 2004, 486–93, https://doi.org/10.1109/TDPVT.2004.1335277).
++ ``curvature``: implementation of Rusinkiewicz curvature for triangular meshes (S.Rusinkiewicz, “Estimating Curvatures and Their Derivatives on Triangle Meshes,” Proceedings. 2nd International Symposium on 3D Data Processing, *Visualization and Transmission*, 2004. 3DPVT 2004., 2004, 486–93, https://doi.org/10.1109/TDPVT.2004.1335277). Implementation of the decomposition of the principal curvatures of a mesh in ShapeIndex and curvedness, based on: Jan J. Koenderink & Andrea J. van Doorn, "Surface shape and curvature scales", *Image and Vision Computing*, Volume 10, Issue 8, October 1992, pp. 557-564.
 
 + ``topology``: tools for checking and correcting topology defects in both meshes and textures (boundary indentification, large hole closing). In particular, we implemented: Zhao, W., Gao, S., & Lin, H. (2007). A robust hole-filling algorithm for triangular mesh. *The Visual Computer*, 23(12), 987–997. https://doi.org/10.1007/s00371-007-0167-y
 
