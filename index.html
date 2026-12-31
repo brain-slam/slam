@@ -5,14 +5,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>SLAM : Surface anaLysis And Modeling &#8212; slam 0.1.3 documentation</title>
+    <title>SLAM : Surface anaLysis And Modeling &#8212; slam 1.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="_static/bootstrap-sphinx.css?v=45361654" />
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
-    <script src="_static/documentation_options.js?v=360bc84d"></script>
+    <script src="_static/documentation_options.js?v=8d563738"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -40,7 +40,7 @@
         </button>
         <a class="navbar-brand" href="#">
           slam</a>
-        <span class="navbar-text navbar-version pull-left"><b>0.1.3</b></span>
+        <span class="navbar-text navbar-version pull-left"><b>1.0.0</b></span>
       </div>
 
         <div class="collapse navbar-collapse nav-collapse">
@@ -72,7 +72,27 @@
   <ul class="dropdown-menu localtoc"
       role="menu"
       aria-labelledby="dLabelLocalToc"><ul>
-<li><a class="reference internal" href="#">SLAM : Surface anaLysis And Modeling</a></li>
+<li><a class="reference internal" href="#">SLAM : Surface anaLysis And Modeling</a><ul>
+<li><a class="reference internal" href="#installation-for-users">Installation for users</a></li>
+<li><a class="reference internal" href="#main-features">Main Features</a></li>
+<li><a class="reference internal" href="#news-in-last-release">News in last release</a></li>
+<li><a class="reference internal" href="#for-contributors">For contributors</a><ul>
+<li><a class="reference internal" href="#code-of-conduct">Code of conduct</a></li>
+<li><a class="reference internal" href="#have-a-look-at-the-github-project">Have a look at the github project!</a></li>
+<li><a class="reference internal" href="#contributors-installation">Contributors Installation</a><ul>
+<li><a class="reference internal" href="#prerequisites">Prerequisites</a></li>
+<li><a class="reference internal" href="#installation">Installation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
+<li><a class="reference internal" href="#mandatory">Mandatory</a></li>
+<li><a class="reference internal" href="#optional-dependencies-for-complete-usage-of-trimesh">Optional dependencies, for complete usage of Trimesh</a></li>
+</ul>
+</li>
+</ul>
+</li>
 </ul>
 </ul>
 </li>
@@ -108,7 +128,27 @@
   <div class="row">
       <div class="col-md-3">
         <div id="sidebar" class="bs-sidenav" role="complementary"><ul>
-<li><a class="reference internal" href="#">SLAM : Surface anaLysis And Modeling</a></li>
+<li><a class="reference internal" href="#">SLAM : Surface anaLysis And Modeling</a><ul>
+<li><a class="reference internal" href="#installation-for-users">Installation for users</a></li>
+<li><a class="reference internal" href="#main-features">Main Features</a></li>
+<li><a class="reference internal" href="#news-in-last-release">News in last release</a></li>
+<li><a class="reference internal" href="#for-contributors">For contributors</a><ul>
+<li><a class="reference internal" href="#code-of-conduct">Code of conduct</a></li>
+<li><a class="reference internal" href="#have-a-look-at-the-github-project">Have a look at the github project!</a></li>
+<li><a class="reference internal" href="#contributors-installation">Contributors Installation</a><ul>
+<li><a class="reference internal" href="#prerequisites">Prerequisites</a></li>
+<li><a class="reference internal" href="#installation">Installation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
+<li><a class="reference internal" href="#mandatory">Mandatory</a></li>
+<li><a class="reference internal" href="#optional-dependencies-for-complete-usage-of-trimesh">Optional dependencies, for complete usage of Trimesh</a></li>
+</ul>
+</li>
+</ul>
+</li>
 </ul>
 
 <div id="sourcelink">
@@ -128,12 +168,147 @@
       
   <section id="slam-surface-analysis-and-modeling">
 <span id="slam"></span><h1>SLAM : Surface anaLysis And Modeling<a class="headerlink" href="#slam-surface-analysis-and-modeling" title="Link to this heading">¶</a></h1>
-<p>slam is a pure Python library for analysing and modeling surfaces represented as a triangular mesh.
-It is an extension of Trimesh, which is an open source python module dedicated to general mesh processing:
-<a class="reference external" href="https://github.com/mikedh/trimesh">https://github.com/mikedh/trimesh</a></p>
-<p>The present module consist of extensions to adapt Trimesh for the purpose of surface analysis of brain MRI data.
-Visbrain is recommended for visualization.</p>
-<p>See EXAMPLES page for examples of features available in slam.</p>
+<p>Slam is an open source python package dedicated to the representation of
+neuroanatomical surfaces stemming from MRI data in the form of triangular meshes and to their processing and analysis.
+Slam is an extension of [Trimesh](<a class="reference external" href="https://github.com/mikedh/trimesh">https://github.com/mikedh/trimesh</a>), an open source python package dedicated to triangular meshes processing.</p>
+<p>See the EXAMPLES page for examples of features available in slam.</p>
+<section id="installation-for-users">
+<h2>Installation for users<a class="headerlink" href="#installation-for-users" title="Link to this heading">¶</a></h2>
+<p>pip install brain-slam</p>
+</section>
+<section id="main-features">
+<h2>Main Features<a class="headerlink" href="#main-features" title="Link to this heading">¶</a></h2>
+<blockquote>
+<div><p>Look at the API pages for a complete overview of available features!</p>
+</div></blockquote>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">io</span></code>: read/write gifti (and nifti) file format.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">generate_parametric_surfaces</span></code>: generation of parametric surfaces with random sampling.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">geodesics</span></code>: geodesic distance computation using potpourri3d and networkx.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">differential_geometry</span></code>: several implementations of graph Laplacian (conformal, authalic, FEM…), texture Gradient.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mapping</span></code>: several types of mapping between the mesh and a sphere, a disc…</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">distortion</span></code>: distortion measures between two meshes, for quantitative analysis of mapping properties.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">remeshing</span></code>: projection of vertex-level information between two meshes based on their spherical representation.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">vertex_voronoi</span></code>: compute the voronoi of each vertex of a mesh, usefull for numerous applications. Details can be found in: Meyer, M., et al., “Discrete differential-geometry operators for triangulated 2-manifolds,” <em>Visualization and Mathematics</em>, 1–26, 2002.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">texture</span></code>: a class to manage properly vertex-level features.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">curvature</span></code>: implementation of Rusinkiewicz curvature for triangular meshes (S.Rusinkiewicz, “Estimating Curvatures and Their Derivatives on Triangle Meshes,” Proceedings. 2nd International Symposium on 3D Data Processing, <em>Visualization and Transmission</em>, 2004. 3DPVT 2004., 2004, 486–93, <a class="reference external" href="https://doi.org/10.1109/TDPVT.2004.1335277">https://doi.org/10.1109/TDPVT.2004.1335277</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">topology</span></code>: tools for checking and correcting topology defects in both meshes and textures (boundary indentification, large hole closing). In particular, we implemented: Zhao, W., Gao, S., &amp; Lin, H. (2007). A robust hole-filling algorithm for triangular mesh. <em>The Visual Computer</em>, 23(12), 987–997. <a class="reference external" href="https://doi.org/10.1007/s00371-007-0167-y">https://doi.org/10.1007/s00371-007-0167-y</a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">watershed</span></code>: implementation of watershed on triangular meshes, for more details, see: G. Auzias et al., “Deep Sulcal Landmarks: Algorithmic and Conceptual Improvements in the Definition and Extraction of Sulcal Pits,” <em>NeuroImage</em> 111 (May 2015): 12–25, <a class="reference external" href="https://doi.org/10.1016/j.neuroimage.2015.02.008">https://doi.org/10.1016/j.neuroimage.2015.02.008</a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sulcal_graph</span></code>: implementation of sulcal graphs, for more details, see: S. Takerkart et al., “Structural Graph-Based Morphometry: A Multiscale Searchlight Framework Based on Sulcal Pits,” <em>Medical Image Analysis</em> 35 (January 2017): 32–45, <a class="reference external" href="https://doi.org/10.1016/j.media.2016.04.011">https://doi.org/10.1016/j.media.2016.04.011</a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sulcal_depth</span></code>: implementations of Depth potential Function (Maxime Boucher et al., “Depth Potential Function for Folding Pattern Representation, Registration and Analysis,” <em>Medical Image Analysis</em> 13, no. 2 (2009): 203–14, <a class="reference external" href="https://doi.org/10.1016/j.media.2008.09.001">https://doi.org/10.1016/j.media.2008.09.001</a>) and our improved version DPF* (Maxime Dieudonné et al., “Scale-Invariant Brain Morphometry: Application to Sulcal Depth,” <em>Computers in Biology and Medicine</em> 212 (August 2026): 111754, <a class="reference external" href="https://doi.org/10.1016/j.compbiomed.2026.111754">https://doi.org/10.1016/j.compbiomed.2026.111754</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">spangy</span></code>: implementations of Spectral Analysis of Gyrification, introduced in: D. Germanaud*, J. Lefevre*, et al., “Larger is twistier: Spectral Analysis of Gyrification (SPANGY) applied to adult brain size polymorphism,” <em>NeuroImage</em>, 63(3), 1257–1272, 2012.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">surface_profiling</span></code>: implementation of surface profiling as detailed in: Tianqi Song et al., “Ensemble Learning for the Detection of Pli-de-Passages in the Superior Temporal Sulcus,” <em>NeuroImage</em> 265 (January 2023): 119776, <a class="reference external" href="https://doi.org/10.1016/j.neuroimage.2022.119776">https://doi.org/10.1016/j.neuroimage.2022.119776</a> and Kaiming Li et al., “Gyral Folding Pattern Analysis via Surface Profiling,” <em>NeuroImage</em> 52, no. 4 (2010): 1202–14, <a class="reference external" href="https://doi.org/10.1016/j.neuroimage.2010.04.263">https://doi.org/10.1016/j.neuroimage.2010.04.263</a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plot</span></code>: extension of plotly to visualize slam objects</p></li>
+</ul>
+</section>
+<section id="news-in-last-release">
+<h2>News in last release<a class="headerlink" href="#news-in-last-release" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Major update of all modules, unitest and examples using Claude Sonnet 4.6</p></li>
+<li><p>Each module is now properly documented, and comes now with a series of examples</p></li>
+<li><p>potpourri3d is now used for computing geodesic distances in every modules</p></li>
+<li><p>Deep update of the watershed algorithm that impact many aspects, more details coming</p></li>
+<li><p>Acceleration of the watershed algorithm by using potpourri3d for computing geodesic distances</p></li>
+<li><p>Acceleration of the computation of the vertex voronoi that is used in many algorithms</p></li>
+</ul>
+</section>
+<section id="for-contributors">
+<h2>For contributors<a class="headerlink" href="#for-contributors" title="Link to this heading">¶</a></h2>
+<section id="code-of-conduct">
+<h3>Code of conduct<a class="headerlink" href="#code-of-conduct" title="Link to this heading">¶</a></h3>
+<p>The very first thing to do before contributing is to read our
+[Code of conduct](CODE_OF_CONDUCT.md).</p>
+</section>
+<section id="have-a-look-at-the-github-project">
+<h3>Have a look at the github project!<a class="headerlink" href="#have-a-look-at-the-github-project" title="Link to this heading">¶</a></h3>
+<p>We are using a github project to organize the code development and maintenance:
+<a class="reference external" href="https://github.com/orgs/brain-slam/projects/1">https://github.com/orgs/brain-slam/projects/1</a></p>
+<p>If you are interested in contributing, please first have a look at it and contact us by creating a new issue.</p>
+</section>
+<section id="contributors-installation">
+<h3>Contributors Installation<a class="headerlink" href="#contributors-installation" title="Link to this heading">¶</a></h3>
+<section id="prerequisites">
+<h4>Prerequisites<a class="headerlink" href="#prerequisites" title="Link to this heading">¶</a></h4>
+<ol class="arabic simple">
+<li><p>[Create an account](<a class="reference external" href="https://github.com/">https://github.com/</a>) on Github if you do not already have one</p></li>
+<li><p>Sign in GitHub and fork  the [slam GitHub repository](<a class="reference external" href="https://github.com/brain-slam/slam">https://github.com/brain-slam/slam</a>)</p></li>
+<li><p>We highly recommend to rely on a (conda) virtual environment as provided by miniconda.</p></li>
+</ol>
+<blockquote>
+<div><p>See [miniconda installation instructions](<a class="reference external" href="https://docs.conda.io/en/latest/miniconda.html">https://docs.conda.io/en/latest/miniconda.html</a>)  if you do not already have one.
+Then create a virtual environment by typing the following lines in a terminal:</p>
+<blockquote>
+<div><dl class="simple">
+<dt><a href="#id1"><span class="problematic" id="id2">``</span></a><a href="#id3"><span class="problematic" id="id4">`</span></a></dt><dd><p>conda create -q -n slam python=3.12
+conda activate slam</p>
+</dd>
+</dl>
+<p><a href="#id5"><span class="problematic" id="id6">``</span></a><a href="#id7"><span class="problematic" id="id8">`</span></a></p>
+</div></blockquote>
+<dl class="simple">
+<dt>This creates an empty conda virtual environment with Python 3.8 and basic packages</dt><dd><p>(e.g. pip, setuptools) and make it the default python environment.</p>
+</dd>
+</dl>
+</div></blockquote>
+</section>
+<section id="installation">
+<h4>Installation<a class="headerlink" href="#installation" title="Link to this heading">¶</a></h4>
+<ol class="arabic">
+<li><dl class="simple">
+<dt>Clone your personal slam fork in your current local directory</dt><dd><p><code class="docutils literal notranslate"><span class="pre">`#</span> <span class="pre">replace</span> <span class="pre">&lt;username&gt;</span> <span class="pre">by</span> <span class="pre">your</span> <span class="pre">Github</span> <span class="pre">login</span>
+<span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/&lt;username&gt;/slam</span>
+<span class="pre">`</span></code></p>
+</dd>
+</dl>
+</li>
+<li><p>Perform a full slam installation in editable mode
+<a href="#id9"><span class="problematic" id="id10">``</span></a><a href="#id11"><span class="problematic" id="id12">`</span></a></p>
+<blockquote>
+<div><p>pip install -e .[‘dev’]</p>
+</div></blockquote>
+<p><a href="#id13"><span class="problematic" id="id14">``</span></a><a href="#id15"><span class="problematic" id="id16">`</span></a></p>
+</li>
+</ol>
+<ol class="arabic" start="5">
+<li><p>Set upstream repository to keep your clone up-to-date
+<a href="#id17"><span class="problematic" id="id18">``</span></a><a href="#id19"><span class="problematic" id="id20">`</span></a></p>
+<blockquote>
+<div><p>git remote add upstream <a class="reference external" href="https://github.com/brain-slam/slam.git">https://github.com/brain-slam/slam.git</a></p>
+</div></blockquote>
+<p><a href="#id21"><span class="problematic" id="id22">``</span></a><a href="#id23"><span class="problematic" id="id24">`</span></a></p>
+</li>
+</ol>
+<p>You are now ready to modify slam code and submit a pull request</p>
+</section>
+</section>
+</section>
+<section id="dependencies">
+<h2>Dependencies<a class="headerlink" href="#dependencies" title="Link to this heading">¶</a></h2>
+<p>These dependencies, whether mandatory or optional, are managed automatically and transparently for the user during the installation phase and are listed here for the sake of completeness.</p>
+<section id="mandatory">
+<h3>Mandatory<a class="headerlink" href="#mandatory" title="Link to this heading">¶</a></h3>
+<p>In order to work fine, slam requires:</p>
+<ul class="simple">
+<li><p>a Python 3.12 installation</p></li>
+<li><p>setuptools</p></li>
+<li><p>pip</p></li>
+<li><p>numpy</p></li>
+<li><p>scipy</p></li>
+<li><p>cython</p></li>
+<li><p>trimesh</p></li>
+<li><p>nibabel</p></li>
+<li><p>networkx</p></li>
+<li><p>potpourri3d</p></li>
+</ul>
+</section>
+<section id="optional-dependencies-for-complete-usage-of-trimesh">
+<h3>Optional dependencies, for complete usage of Trimesh<a class="headerlink" href="#optional-dependencies-for-complete-usage-of-trimesh" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>rtree</p></li>
+<li><p>shapely</p></li>
+</ul>
+</section>
+</section>
 </section>
 
 
