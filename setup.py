@@ -4,7 +4,7 @@
 import re
 from setuptools import setup, find_packages
 
-BASE_REQUIREMENTS = ["numpy", "scipy", "trimesh", "nibabel", "networkx"]
+BASE_REQUIREMENTS = ["numpy", "scipy", "trimesh", "nibabel", "networkx", "potpourri3d"]
 TEST_REQUIREMENTS = ["flake8", "autopep8", "pytest", "pytest-cov", "coveralls"]
 
 DOC_REQUIREMENTS = ['sphinx',
@@ -17,8 +17,6 @@ DOC_REQUIREMENTS = ['sphinx',
                     'matplotlib',
                     'plotly',
                     'kaleido']
-
-DIST = ["potpourri3d", "tvb-gdist"]
 
 TRIMESH_FULL = ["rtree", "shapely"]
 
@@ -49,9 +47,9 @@ setup(
     python_requires=">=3.12",  # enforce Python 3.12 as minimum
     install_requires=BASE_REQUIREMENTS,
     extras_require={
-        "full": DIST + TRIMESH_FULL,
-        "dev": DIST + TEST_REQUIREMENTS + TRIMESH_FULL,
-        "doc": DIST + TEST_REQUIREMENTS + TRIMESH_FULL + DOC_REQUIREMENTS,
+        "full": TRIMESH_FULL,
+        "dev": TEST_REQUIREMENTS + TRIMESH_FULL,
+        "doc": TEST_REQUIREMENTS + TRIMESH_FULL + DOC_REQUIREMENTS,
     },
     classifiers=[
         "Programming Language :: Python :: 3",

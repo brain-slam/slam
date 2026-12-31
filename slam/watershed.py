@@ -1,3 +1,64 @@
+"""
+Watershed-by-flooding algorithm for sulcal segmentation on cortical meshes.
+
+The algorithm segments the cortical surface into sulcal *basins* separated by
+*ridges*, following the watershed-by-flooding approach of Auzias et al. (2015).
+Deepest points (sulcal pits) are found first; the flood propagates upward,
+merging neighbouring basins when the ridge between them is too shallow or the
+pits are too close together.
+
+Reference
+---------
+Auzias, G., Brun, L., Deruelle, C., & Coulon, O. (2015).
+*Deep sulcal landmarks: algorithmic and conceptual improvements in the
+definition and extraction of sulcal pits.* NeuroImage, 111, 12–25.
+
+Main entry points
+-----------------
+compute_mesh_features(mesh)
+    Compute mean curvature, DPF★ and Voronoi vertex areas from a mesh.
+    These are the three inputs required by :func:`watershed`.
+
+watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
+          thresh_area_perc, mask=None)
+    Run the full watershed-by-flooding pipeline and return basin / ridge
+    dictionaries and an adjacency matrix.
+
+Texture extraction helpers
+--------------------------
+get_textures_from_dict(mesh, basins, ridges)
+    Per-vertex label, pit and ridge textures.
+get_texture_boundaries_from_dict(mesh, ridges)
+    Per-vertex ridge-boundary texture.
+
+Attribute accessors
+-------------------
+get_basins_attribute(basins, attribute)
+    Collect a single attribute across all basins as a list.
+get_ridges_attribute(ridges, attribute)
+    Collect a single attribute across all ridges as a list.
+
+Output data structures
+----------------------
+basins : dict  {label: {…}}
+    ``pit_index``      – vertex index of the sulcal pit
+    ``pit_depth``      – DPF★ value at the pit
+    ``basin_vertices`` – list of all vertex indices in the basin
+    ``basin_area``     – total Voronoi area of the basin (mm²)
+
+ridges : dict  {(label_i, label_j): {…}}
+    ``ridge_index``      – vertex index of the highest ridge point
+    ``ridge_depth``      – DPF★ value at the ridge point
+    ``ridge_height_min`` – depth difference to the shallowest pit
+    ``ridge_height_max`` – depth difference to the deepest pit
+    ``ridge_length``     – number of vertices on the boundary
+    ``ridge_vertices``   – array of boundary vertex indices
+
+adjacency : (n_basins, n_basins) int64 ndarray
+    Upper-triangular adjacency matrix; ``adjacency[i, j] == 1`` when
+    basin *i* and basin *j* share a ridge.
+"""
+
 import heapq
 import numpy as np
 from slam import (curvature, vertex_voronoi,
@@ -149,7 +210,7 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         adjacency[i,j] = 1 if basin i and j are adjacent (i < j), 0 otherwise
     """
 
-    # Validate input array sizes early to give clear error messages
+    # Fix 5: validate input array sizes early to give clear error messages
     n_vertices = mesh.vertices.shape[0]
     assert dpf_star.size == n_vertices, (
         f"dpf_star has {dpf_star.size} elements but mesh has "
@@ -172,10 +233,10 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
 
     print('Computing watershed by flooding...')
     print('Thresholds provided:')
-    print(f"-Distance between 2 pits: {thresh_dist_perc:f} % "
-          f"<=> {thresh_dist:.2f} mm.")
-    print(f"-Ridge height: {thresh_ridge:f}.")
-    print(f"-Basin area: {thresh_area_perc:f} % <=> {thresh_area:.2f} mm².")
+    print('-Distance between 2 pits:',
+          thresh_dist_perc, '% <=>', thresh_dist, 'mm')
+    print('-Ridge height:', thresh_ridge)
+    print('-Basin area:', thresh_area_perc, '% <=>', thresh_area, 'mm2')
 
     # Initialize output tables and dictionaries
     vert_idx = np.arange(n_vertices)  # vertex index
@@ -270,7 +331,7 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         # between the two pits and ridge height).
         ################################################################
         else:
-            # Find the minimum depth among neighbours and pick the
+            # Fix 2: find the minimum depth among neighbours and pick the
             # lowest label among all neighbours sharing that minimum depth,
             # enforcing the documented tiebreak rule.
             # neigh_idx may be a 2-D column vector after the [:, None] filter
@@ -293,6 +354,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
             # NL.sort()  # NL is already sorted when using np.unique()
             NL = np.delete(NL, NL == lab)
             for neighbor_lab in NL:
+                # Fix 6: replace O(V log V) np.unique(vert_label) membership
+                # test with O(1) dict lookup.
                 if neighbor_lab in basins and lab in basins:
                     # Forcing label_i < label_j so that
                     # pit(i) is always deeper than pit(j)
@@ -383,10 +446,11 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         basins[label]['basin_area'] = (
             np.sum(vert_area[basins[label]['basin_vertices']]))
 
-    # Replaced the index-based while loop (which skips entries after
+    # Fix 1: replace the index-based while loop (which skips entries after
     # deletion) with a min-heap. Each pop gives the smallest-area basin still
     # needing processing; stale entries (already merged) are skipped by the
     # `basin not in basins` guard.
+    # Fix 4: use np.empty((0, 2)) so basins2merge is always 2-D.
     small_basins = [
         (basins[label]['basin_area'], label)
         for label in basins
@@ -412,6 +476,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
 
         # Find parent_basin as the one sharing the largest border
         # so the higher ridges_length
+        # Fix 8: vectorise ridge-boundary computation with boolean indexing
+        # on vert_label instead of a nested Python loop.
         ridges_length = []
         for n_b in neigh_basins:
             basin_verts = np.array(basins[basin]['basin_vertices'])
@@ -479,6 +545,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         j = pos_to_label[pos_j]
         # ridge_vertices correspond to the indices of the vertices
         # located on the boundary between the two basins
+        # Fix 3 + Fix 8: use a distinct loop variable (basin_v) to avoid
+        # shadowing, and vectorise the inner lookup with boolean indexing.
         basin_verts = np.array(basins[i]['basin_vertices'])
         all_neigh = np.concatenate(
             [np.array(vert_neigh[basin_v]) for basin_v in basin_verts])
@@ -527,7 +595,8 @@ def watershed(mesh, voronoi, dpf_star, thresh_dist_perc, thresh_ridge,
         pj = label_to_pos[j]
         adjacency_triu[pi, pj] = 0
 
-    # adjacency_triu is indexed by basin position (0..n_basins-1),
+    # adjacency_triu is already indexed by basin position (0..n_basins-1),
+    # matching basins_labels order — no further reindexing needed.
     return basins, ridges, adjacency_triu
 
 

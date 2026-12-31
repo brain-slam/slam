@@ -1,3 +1,33 @@
+"""
+General-purpose geometric and statistical utilities for slam.
+
+Vector geometry
+---------------
+angle(vec1, vec2)
+    Angle between two 3-D vectors (radians).  Optionally returns the acute
+    angle.
+dotprod(vec1, vec2)
+    Normalised dot product (cosine similarity) of two vectors.
+get_rotate_matrix(rot_axis, angle)
+    3×3 rotation matrix via the Rodrigues formula.
+project_vector2tangent_plane(v_n, v_p)
+    Project a batch of vectors onto the tangent plane defined by normal v_n.
+project_vector2vector(v_n, v_p)
+    Project a batch of vectors onto a direction vector v_n.
+
+Direction comparison (for curvature validation)
+------------------------------------------------
+compare_analytic_estimated_directions(analytic, estimated)
+    Per-vertex angular error between two sets of direction vectors.
+compare_analytic_estimated_directions_min(analytic, estimated)
+    Like above but takes the minimum error over two candidate directions.
+
+Statistical filtering
+---------------------
+z_score_filtering(darray, z_thresh=3)
+    Replace outlier rows (|z| > z_thresh) with the nearest inlier extreme.
+"""
+
 import warnings
 import numpy as np
 from scipy import stats as sps

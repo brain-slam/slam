@@ -1,3 +1,41 @@
+"""
+Sulcal graph construction and enrichment for cortical surface analysis.
+
+A *sulcal graph* is a compact, vertex-level representation of the cortical
+folding pattern extracted by the watershed algorithm.  Each node corresponds
+to one sulcal basin (characterised by its pit vertex and basin vertices), and
+each edge corresponds to a ridge connecting two neighbouring basins.
+
+Typical workflow
+----------------
+1. **Extract** — :func:`extract_sulcal_graph` runs the full pipeline
+   (mesh features → watershed → graph construction → textures) in one call.
+2. **Enrich nodes** — :func:`add_node_attribute_from_texture`,
+   :func:`add_mean_value_to_nodes`.
+3. **Enrich edges** — :func:`add_edge_attribute_from_texture`,
+   :func:`add_edge_attribute_euclidian_distances`,
+   :func:`add_edge_attribute_geodesic_distances`.
+4. **Register** — :func:`vertex_index_interpolation`,
+   :func:`add_coords_attribute` map graph nodes onto a template sphere.
+5. **I/O** — :func:`write_graph` / :func:`load_graph` (pickle).
+
+Node attributes (set by :func:`get_sulcal_graph`)
+--------------------------------------------------
+basin_label : int
+    Label value from the watershed texture.
+pit_index : int
+    Vertex index of the basin's deepest point.
+basin_vertices : array of int
+    All vertex indices belonging to the basin.
+
+Edge attributes (set by :func:`get_sulcal_graph`)
+--------------------------------------------------
+ridge_index : int
+    Vertex index of the ridge's highest point.
+ridge_vertices : array of int
+    All vertex indices forming the ridge boundary.
+"""
+
 import pickle
 import numpy as np
 import networkx as nx
@@ -13,7 +51,7 @@ def extract_sulcal_graph(mesh,
                          mask=None):
     """
     Extract the sulcal graph from a mesh by running
-    the full watershed pipeline.
+     the full watershed pipeline.
 
     Parameters
     ----------
@@ -48,7 +86,7 @@ def extract_sulcal_graph(mesh,
         mask=mask,
     )
     graph = get_sulcal_graph(adjacency, basins, ridges)
-    # return the textures instead of discarding them
+    # Fix 3: return the textures instead of discarding them
     atex_labels, atex_pits, atex_ridges, atex_boundaries = (
         get_textures_from_graph(graph, mesh))
     return graph, atex_labels, atex_pits, atex_ridges, atex_boundaries
@@ -78,7 +116,7 @@ def get_sulcal_graph(adjacency, basins, ridges):
     graph = nx.from_numpy_array(adjacency)
 
     # Add node attributes
-    # build label→position map once so edge lookup is O(1)
+    # Fix 5 (partial): build label→position map once so edge lookup is O(1)
     node_attributes = {}
     for i, (label, values) in enumerate(basins.items()):
         node_attributes[i] = dict(basins[label])   # shallow copy
@@ -86,7 +124,7 @@ def get_sulcal_graph(adjacency, basins, ridges):
     nx.set_node_attributes(graph, node_attributes)
 
     # Add edge attributes
-    # use a pre-built dict for O(1) label→position lookup
+    # Fix 5: use a pre-built dict for O(1) label→position lookup
     labels = list(basins.keys())
     label_to_pos = {lbl: pos for pos, lbl in enumerate(labels)}
     edge_attributes = {}
@@ -130,7 +168,7 @@ def load_graph(pitgraph_file):
     -------
     graph : networkx.Graph
     """
-    # use a context manager so the file handle is always closed
+    # Fix 1: use a context manager so the file handle is always closed
     with open(pitgraph_file, 'rb') as f:
         return pickle.load(f)
 
@@ -171,7 +209,7 @@ def add_edge_attribute_from_texture(graph, texture, attribute_name):
     -------
     graph : networkx.Graph (modified in place)
     """
-    # iterate over graph.edges directly instead of building a dense
+    # Fix 2: iterate over graph.edges directly instead of building a dense
     # (B×B) adjacency matrix where missing edges default to vertex index 0.
     ridge_dict = {}
     for i, j in graph.edges:
@@ -203,7 +241,7 @@ def add_edge_attribute_euclidian_distances(graph, mesh):
     """
     eudistances = {}
     for i, j in graph.edges:
-        # use np.linalg.norm instead of np.sqrt(np.sum(np.power(...)))
+        # Fix 6: use np.linalg.norm instead of np.sqrt(np.sum(np.power(...)))
         coords_ridge = mesh.vertices[graph.edges[(i, j)]['ridge_index'], :]
         coords_i = mesh.vertices[graph.nodes[i]['pit_index'], :]
         coords_j = mesh.vertices[graph.nodes[j]['pit_index'], :]
@@ -225,46 +263,7 @@ def add_edge_attribute_euclidian_distances(graph, mesh):
 #   gdist that is 20x slower than potpourri3d
 # def add_edge_attribute_geodesic_distances_btw_pits(graph, mesh):
 # def add_edge_attribute_geodesic_distances_to_ridge(graph, mesh):
-#     """
-#      Add the geodesic distances between ridge and pits to the corresponding
-#      ridge attributes in the graph:
-#
-#     - geodesic_distance_btw_ridge_pit_i: geodesic distance between the
-#     ridge and the first pit
-#     - geodesic_distance_btw_ridge_pit_j: geodesic distance between the
-#     ridge and the second pit
-#     - geodesic_distance_btw_pits: geodesic distance between the two pits
-#     connected by the ridge (sum of previous values)
-#     Parameters
-#     ----------
-#     graph
-#     mesh
-#
-#     Returns
-#     -------
-#
-#     """
-#     # Create and fill a new edge dictionary with the geodesic distances
-#     geodistances = {}
-#     for i, j in graph.edges:
-#         print("Geodesic distance to the ridge for edge", (i,j))
-#         ridge = graph.edges[(i, j)]['ridge_index']
-#         pit_i = graph.nodes[i]['pit_index']
-#         pit_j = graph.nodes[j]['pit_index']
-#         # Compute the geodesic distances between ridge and both pits
-#         gd_from_ridge = geodesics.compute_gdist(mesh, ridge)
-#         geodistances[(i, j)] = {}
-#         geodistances[(i, j)]['geodesic_distance_btw_ridge_pit_i'] = (
-#             float(gd_from_ridge[pit_i]))
-#         geodistances[(i, j)]['geodesic_distance_btw_ridge_pit_j'] = (
-#             float(gd_from_ridge[pit_j]))
-#         geodistances[(i, j)]['geodesic_distance_btw_pits'] = (
-#                 float(gd_from_ridge[pit_i]) + float(gd_from_ridge[pit_j]))
-#
-#     # Add the attribute to the graph
-#     nx.set_edge_attributes(graph, geodistances)
-#
-#     return graph
+# (removed — superseded by add_edge_attribute_geodesic_distances)
 
 
 def add_edge_attribute_geodesic_distances(graph, mesh):
@@ -293,7 +292,7 @@ def add_edge_attribute_geodesic_distances(graph, mesh):
     import potpourri3d as pp3d
     solver = pp3d.MeshHeatMethodDistanceSolver(mesh.vertices, mesh.faces)
 
-    # compute geodesic distances once per unique ridge vertex
+    # Fix 7: compute geodesic distances once per unique ridge vertex
     unique_ridges = {graph.edges[(i, j)]['ridge_index']
                      for i, j in graph.edges}
     distances_from_ridge = {
@@ -351,14 +350,14 @@ def get_textures_from_graph(graph, mesh):
 
     Returns
     -------
-    atex_labels : (n_vertices,) int64
-    — basin label; −1 for unlabelled vertices
-    atex_pits : (n_vertices,) float64
-    — 1 at pit vertices, 0 elsewhere
-    atex_ridges : (n_vertices,) float64
-    — 1 at ridge_index vertices, 0 elsewhere
-    atex_boundaries : (n_vertices,) float64
-    — 1 at basin boundary vertices, 0 elsewhere
+    atex_labels : (n_vertices,) int64 — basin label; −1
+    for unlabelled vertices
+    atex_pits : (n_vertices,) float64 — 1 at pit vertices,
+     0 elsewhere
+    atex_ridges : (n_vertices,) float64 — 1 at ridge_index
+     vertices, 0 elsewhere
+    atex_boundaries : (n_vertices,) float64 — 1 at basin
+     boundary vertices, 0 elsewhere
     """
     n = len(mesh.vertices)
 
@@ -406,7 +405,7 @@ def vertex_index_interpolation(graph, target_spherical_mesh,
         list(nx.get_node_attributes(
             graph, graph_spherical_coords_attribute).values()))
 
-    # use faces=np.empty((0, 3), dtype=int) instead of faces=None
+    # Fix 4: use faces=np.empty((0, 3), dtype=int) instead of faces=None
     # to avoid trimesh warnings/errors on newer versions.
     source_mesh = trimesh.Trimesh(
         vertices=nodes_spherical_3D_coords,

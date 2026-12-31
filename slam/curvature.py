@@ -1,3 +1,30 @@
+"""
+Principal curvature estimation for triangular surface meshes.
+
+Two independent methods are provided:
+
+Rusinkiewicz method (default, via :func:`curvatures_and_derivatives`)
+    Estimates the second fundamental form at each vertex by accumulating
+    per-face curvature tensors weighted by Voronoi corner areas, then
+    diagonalises the per-vertex tensor with a Jacobi rotation.
+    Reference: Rusinkiewicz, S. (2004). *Estimating curvatures and their
+    derivatives on triangle meshes.* Proc. 3DPVT, pp. 486–493.
+
+Quadric-fit method (via :func:`curvature_fit`)
+    Fits a local quadric surface to the k-ring neighbourhood of each
+    vertex and extracts K1, K2 from the resulting curvature tensor.
+    Reference: Petitjean, S. (2002). *A survey of methods for recovering
+    quadrics in triangle meshes.* ACM Computing Surveys 34(2), 211–262.
+
+Derived quantities
+------------------
+:func:`decompose_curvature`
+    Shape index and curvedness from K1 / K2
+    (Koenderink & van Doorn, 1992).
+:func:`curvedness_shapeIndex`
+    Convenience wrapper returning both in one call.
+"""
+
 import warnings
 import numpy as np
 from trimesh import util as tut
@@ -36,6 +63,8 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
     adjacency_matrix = stop.adjacency_matrix(mesh)
 
     for i in range(N):
+        # Fix 1: removed leftover debug print (if i == 175: print("Debug"))
+
         # Definition of local basis
         point = np.reshape(mesh.vertices[i, :], (3, 1))
         normal = vertex_normals[i, :].transpose()
@@ -79,7 +108,7 @@ def curvature_fit(mesh, tol=1e-12, neighbour_size=2):
                 [parameters[1, 0] / 2, parameters[2, 0]],
             ]
         )
-        # Use eigh instead of eig for the symmetric curvature tensor.
+        # Fix 5: use eigh instead of eig for the symmetric curvature tensor.
         # eigh guarantees real eigenvalues (eig can return complex values for
         # near-singular tensors, silently truncating the imaginary part on
         # assignment to a float64 array), is faster, and returns eigenvalues
@@ -240,6 +269,9 @@ def compute_curvature(FV, VertexNormals, FaceNormals,
 
         "Resolving by least mean square method because "
         "A is not a square matrix"
+
+        # Fix 6: pass rcond as a keyword argument to avoid FutureWarning in
+        # NumPy >= 1.14 and ensure consistent behaviour across versions.
         x = np.linalg.lstsq(A, b, rcond=None)
 
         FaceSFM[i] = np.array([[x[0][0], x[0][1]], [x[0][1], x[0][2]]])
@@ -508,6 +540,9 @@ def principal_curvatures(FV, VertexSFM, up, vp):
         PrincipalCurvature[0][i] = k1
         PrincipalCurvature[1][i] = k2
 
+        # Fix 4: replace print("Nan") with warnings.warn so callers can
+        # filter or promote the warning, and so the problem is surfaced
+        # without breaking downstream code.
         if np.isnan(k1) or np.isnan(k2):
             warnings.warn(
                 f"NaN principal curvature at vertex {i}. "
@@ -555,7 +590,7 @@ def decompose_curvature(in_curv):
     Jan J. Koenderink & Andrea J. van Doorn
     Image and Vision Computing, Volume 10, Issue 8, October 1992, pp. 557-564.
 
-    Handle umbilic points (k1 == k2) where the denominator
+    Fix 3: handle umbilic points (k1 == k2) where the denominator
     (k2 - k1) is zero. The original code produced NaN/inf for the entire
     mesh on a perfect sphere. Shape index is undefined at umbilics; by
     convention we return sign(k1+k2) (i.e. ±1).
@@ -582,3 +617,17 @@ def decompose_curvature(in_curv):
 def curvedness_shapeIndex(mesh):
     curv = curvatures_and_derivatives(mesh)[0]
     return decompose_curvature(curv)
+
+
+# def somme_colonnes(X):
+#     """
+#
+#     INPUT :
+#     X : A matrix with any dimension
+#     OUTPUT:
+#     A row that contains the sum of each column
+#     """
+#     xx = list()
+#     for i in range(np.shape(X)[1]):
+#         xx.append(sum(X[:, i]))
+#     return np.array(xx)

@@ -1,3 +1,29 @@
+"""
+Elementwise distortion measures between two topologically compatible meshes.
+
+All functions compare a *source* mesh (mesh1) with a *target* mesh (mesh2)
+that share the same face connectivity and ordering.  Typical use cases are:
+
+* Mapping distortion — quantify how much a spherical or flat parameterisation
+  deforms areas, angles or edge lengths relative to the original surface.
+* Registration quality — measure per-element discrepancies after ICP or
+  non-rigid alignment.
+
+Functions
+---------
+angle_difference(mesh1, mesh2)
+    Per-corner angle difference (F × 3), in radians.
+area_difference(mesh1, mesh2)
+    Per-face area difference (F,), in the same units² as the input.
+edge_length_difference(mesh1, mesh2)
+    Per-unique-edge length difference (E,), in the same units as the input.
+
+.. note::
+   All three functions assume that face (and edge) *i* in mesh1 corresponds
+   to face (and edge) *i* in mesh2.  Meshes produced by different tools or
+   after vertex reordering may give numerically non-zero distortions even for
+   geometrically identical surfaces.
+"""
 
 
 def _check_compatible(mesh1, mesh2, check_edges=False):

@@ -10,36 +10,52 @@ Slam is an open source python package dedicated to the representation of
 neuroanatomical surfaces stemming from MRI data in the form of triangular meshes and to their processing and analysis.
 Slam is an extension of [Trimesh](https://github.com/mikedh/trimesh), an open source python package dedicated to triangular meshes processing.
 
+## Installation for users
+pip install brain-slam
 
 ## Main Features
 
-
    Look at the [doc](https://brain-slam.github.io/slam) for a complete overview of available features! 
    
-+ ``io``: read/write gifti (and nifti) file format 
++ ``io``: read/write gifti (and nifti) file format.
 
-+ ``generate_parametric_surfaces``: generation of parametric surfaces with random sampling
++ ``generate_parametric_surfaces``: generation of parametric surfaces with random sampling.
 
-+ ``geodesics``: geodesic distance computation using tvb-gdist, potpourri3d and networkx
++ ``geodesics``: geodesic distance computation using potpourri3d and networkx.
 
-+ ``differential_geometry``: several implementations of graph Laplacian (conformal, authalic, FEM...), texture Gradient
++ ``differential_geometry``: several implementations of graph Laplacian (conformal, authalic, FEM...), texture Gradient.
 
 + ``mapping``: several types of mapping between the mesh and a sphere, a disc...
 
-+ ``distortion``: distortion measures between two meshes, for quantitative analysis of mapping properties
++ ``distortion``: distortion measures between two meshes, for quantitative analysis of mapping properties.
 
-+ ``remeshing``: projection of vertex-level information between two meshes based on their spherical representation
++ ``remeshing``: projection of vertex-level information between two meshes based on their spherical representation.
 
-+ ``topology``: mesh surgery (boundary indentification, large hole closing)
++ ``vertex_voronoi``: compute the voronoi of each vertex of a mesh, usefull for numerous applications. Details can be found in: Meyer, M., et al., “Discrete differential-geometry operators for triangulated 2-manifolds,” *Visualization and Mathematics*, 1–26, 2002.
 
-+ ``vertex_voronoi``: compute the voronoi of each vertex of a mesh, usefull for numerous applications
++ ``texture``: a class to manage properly vertex-level features.
 
-+ ``texture``: a class to manage properly vertex-level information.
++ ``curvature``: implementation of Rusinkiewicz curvature for triangular meshes (S.Rusinkiewicz, “Estimating Curvatures and Their Derivatives on Triangle Meshes,” Proceedings. 2nd International Symposium on 3D Data Processing, *Visualization and Transmission*, 2004. 3DPVT 2004., 2004, 486–93, https://doi.org/10.1109/TDPVT.2004.1335277).
 
-+ ``plot``: extension of pyglet and visbrain viewers to visualize slam objects
++ ``topology``: tools for checking and correcting topology defects in both meshes and textures (boundary indentification, large hole closing). In particular, we implemented: Zhao, W., Gao, S., & Lin, H. (2007). A robust hole-filling algorithm for triangular mesh. *The Visual Computer*, 23(12), 987–997. https://doi.org/10.1007/s00371-007-0167-y
+
++ ``watershed``: implementation of watershed on triangular meshes, for more details, see: G. Auzias et al., “Deep Sulcal Landmarks: Algorithmic and Conceptual Improvements in the Definition and Extraction of Sulcal Pits,” *NeuroImage* 111 (May 2015): 12–25, https://doi.org/10.1016/j.neuroimage.2015.02.008.
+
++ ``sulcal_graph``: implementation of sulcal graphs, for more details, see: S. Takerkart et al., “Structural Graph-Based Morphometry: A Multiscale Searchlight Framework Based on Sulcal Pits,” *Medical Image Analysis* 35 (January 2017): 32–45, https://doi.org/10.1016/j.media.2016.04.011.
+
++ ``sulcal_depth``: implementations of Depth potential Function (Maxime Boucher et al., “Depth Potential Function for Folding Pattern Representation, Registration and Analysis,” *Medical Image Analysis* 13, no. 2 (2009): 203–14, https://doi.org/10.1016/j.media.2008.09.001) and our improved version DPF* (Maxime Dieudonné et al., “Scale-Invariant Brain Morphometry: Application to Sulcal Depth,” *Computers in Biology and Medicine* 212 (August 2026): 111754, https://doi.org/10.1016/j.compbiomed.2026.111754). 
+
++ ``spangy``: implementations of Spectral Analysis of Gyrification, introduced in: D. Germanaud*, J. Lefevre*, et al., "Larger is twistier: Spectral Analysis of Gyrification (SPANGY) applied to adult brain size polymorphism," *NeuroImage*, 63(3), 1257–1272, 2012.
+
++ ``surface_profiling``: implementation of surface profiling as detailed in: Tianqi Song et al., “Ensemble Learning for the Detection of Pli-de-Passages in the Superior Temporal Sulcus,” *NeuroImage* 265 (January 2023): 119776, https://doi.org/10.1016/j.neuroimage.2022.119776 and Kaiming Li et al., “Gyral Folding Pattern Analysis via Surface Profiling,” *NeuroImage* 52, no. 4 (2010): 1202–14, https://doi.org/10.1016/j.neuroimage.2010.04.263.
+
++ ``plot``: extension of plotly to visualize slam objects
 
 ## News in last release
 
++ Major update of all modules, unitest and examples using Claude Sonnet 4.6
++ Each module is now properly documented, and comes now with a series of examples
++ potpourri3d is now used for computing geodesic distances in every modules
 + Deep update of the watershed algorithm that impact many aspects, more details coming
 + Acceleration of the watershed algorithm by using potpourri3d for computing geodesic distances
 + Acceleration of the computation of the vertex voronoi that is used in many algorithms
@@ -101,14 +117,11 @@ In order to work fine, slam requires:
 + networkx
 + potpourri3d
 
-
     
-### Distance computation (Optional)
+### Optional dependencies, for complete usage of Trimesh
 
-
-tvb-gdist is recommended for geodesic distance/shortest paths computations
-
-
++ rtree
++ shapely
    
 
 ## Hall of fame
